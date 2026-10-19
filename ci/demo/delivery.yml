@@ -10,9 +10,14 @@ release:
   demo/control-guard:
     kit: docker
     mode: image
+  # The admin console, published with every release for whoever runs khatm
+  # to deploy beside it.
   console:
     kit: docker
     mode: image
+    publish:
+      target: push
+      name: ghcr.io/ritajhq/khatm/console
   demo/service:
     kit: docker
     mode: image
