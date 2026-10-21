@@ -1,4 +1,5 @@
 import { canonicalize } from './canonical.ts'
+import { secretRefKey } from './secret.ts'
 import type { Json } from './json.ts'
 import {
   digestOf,
@@ -97,15 +98,34 @@ export async function plan(
   }))
 
   if (fingerprints) {
+    // Only a signing secret's value is destructive to change: it signed or
+    // encrypted what outlives the worker. The database URL and the provider
+    // credentials are only read by the next worker, so changing them is a restart.
+    const signing = new Set(
+      [current, desired].flatMap((manifest) =>
+        (manifest?.auth.secrets ?? []).map((secret) =>
+          secretRefKey(secret.value)
+        )
+      ),
+    )
     for (const [ref, after] of Object.entries(fingerprints.desired)) {
       const before = fingerprints.current[ref]
       if (before === undefined || before === after) continue
-      steps.push({
-        path: `secret[${ref}]`,
-        impact: 'destructive',
-        reason:
-          'The value behind this reference changed; anything the old value signed or encrypted stops verifying',
-      })
+      steps.push(
+        signing.has(ref)
+          ? {
+            path: `secret[${ref}]`,
+            impact: 'destructive',
+            reason:
+              'The value behind this reference changed; anything the old value signed or encrypted stops verifying',
+          }
+          : {
+            path: `secret[${ref}]`,
+            impact: 'restart',
+            reason:
+              'The value behind this reference changed; the new worker reads it at start',
+          },
+      )
     }
   }
 

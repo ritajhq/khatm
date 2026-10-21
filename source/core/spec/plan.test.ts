@@ -135,6 +135,18 @@ Deno.test('plan: a secret value changed behind the same ref is destructive', asy
   assertEquals(result.needsConfirmation, true)
 })
 
+Deno.test('plan: a database or provider credential changed behind the same ref only restarts', async () => {
+  const result = await plan(resolved(), resolved(), {
+    current: { 'env:AUTH_SECRET': 'fp-1', 'env:DATABASE_URL': 'fp-1' },
+    desired: { 'env:AUTH_SECRET': 'fp-1', 'env:DATABASE_URL': 'fp-2' },
+  })
+  assertEquals(
+    result.steps.map(({ path, impact }) => ({ path, impact })),
+    [{ path: 'secret[env:DATABASE_URL]', impact: 'restart' }],
+  )
+  assertEquals(result.needsConfirmation, false)
+})
+
 Deno.test('plan: switching http and https is destructive, moving hosts is not', async () => {
   const http = {
     auth: { baseURL: 'http://auth.example.com' },
