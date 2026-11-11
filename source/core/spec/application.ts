@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LoopbackHost } from './loopback-host.ts'
 import { Origin } from './origin.ts'
 import { isEnvRef, placeable } from './env-ref.ts'
 import { SecretRef } from './secret.ts'
@@ -24,22 +25,20 @@ export type FirstPartyApplication = z.infer<typeof FirstPartyApplication>
 
 /**
  * Where an OAuth app may receive codes: HTTPS anywhere, or plain HTTP on a
- * loopback host (`localhost`, `*.localhost`, `127.x.x.x`, `[::1]`) for local
- * development. Better Auth refuses anything else at sign-in, so the manifest
- * refuses it first.
+ * loopback host (see `LoopbackHost`) for local development. Better Auth
+ * refuses anything else when a client registers, so the manifest refuses it
+ * first.
  */
 export const RedirectUri = z.url().refine(isAllowedRedirect, {
   message:
-    'Must be an https URL, or http on a loopback host such as localhost or app.localhost',
+    'Must be an https URL, or http on a loopback host such as localhost, app.localhost or app.lvh.me',
 })
 
 function isAllowedRedirect(value: string): boolean {
   const url = new URL(value)
   if (url.protocol === 'https:') return true
   if (url.protocol !== 'http:') return false
-  const host = url.hostname.toLowerCase()
-  return host === 'localhost' || host.endsWith('.localhost') ||
-    /^127(\.\d{1,3}){3}$/.test(host) || host === '[::1]'
+  return LoopbackHost.Matches(url.hostname)
 }
 
 /**

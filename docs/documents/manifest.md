@@ -21,7 +21,7 @@ starting point:
     "users": [{ "email": "root@example.com", "name": "Root", "role": "admin" }]
   },
   "auth": {
-    "baseURL": "http://auth.khatm.localhost",
+    "baseURL": "http://auth.khatm.lvh.me",
     "secrets": [{ "version": 1, "value": { "env": "AUTH_SECRET" } }],
     "database": { "dialect": "sqlite", "url": { "env": "DATABASE" } },
     "emailAndPassword": { "enabled": true },
@@ -29,16 +29,16 @@ starting point:
       {
         "kind": "first-party",
         "id": "console",
-        "origin": "http://console.khatm.localhost"
+        "origin": "http://console.khatm.lvh.me"
       },
       {
         "kind": "first-party",
         "id": "service",
-        "origin": "http://service.khatm.localhost"
+        "origin": "http://service.khatm.lvh.me"
       }
     ],
     "session": {
-      "cookieDomain": "khatm.localhost",
+      "cookieDomain": "khatm.lvh.me",
       "introspectionURL": "http://khatm:4100/api/auth/get-session",
       "issuer": "demo",
       "claims": ["email", "name"]
@@ -264,7 +264,7 @@ OAuth 2.1 and OpenID Connect: a "Login with Ritaj" button.
 | Field          | Notes                                                                                                                                              |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`           | The OAuth `client_id` the app sends                                                                                                                |
-| `redirectUris` | Where codes may be sent: `https` URLs, or plain `http` on a loopback host (`localhost`, `*.localhost`, `127.x.x.x`, `[::1]`) for local development |
+| `redirectUris` | Where codes may be sent: `https` URLs, or plain `http` on a loopback host (`localhost`, `*.localhost`, `lvh.me` and its subdomains, `127.x.x.x`, `[::1]`) for local development |
 | `scopes`       | Any of `openid`, `profile`, `email`, `offline_access` (refresh tokens)                                                                             |
 | `confidential` | `true` for an app with a server that can keep a secret; `false` for a browser or mobile app                                                        |
 | `clientSecret` | A secret reference. Required when `confidential`, not allowed otherwise                                                                            |
@@ -307,7 +307,7 @@ consumers, and `plan` says so.
 
 | Field              | Required | Notes                                                                                                  |
 | ------------------ | -------- | ------------------------------------------------------------------------------------------------------ |
-| `cookieDomain`     | no       | The shared parent domain, multi-label (`ritaj.app`, `khatm.localhost`; a bare `localhost` is rejected) |
+| `cookieDomain`     | no       | The shared parent domain, multi-label (`ritaj.app`, `khatm.lvh.me`; a bare `localhost` is rejected) |
 | `introspectionURL` | yes      | The **internal** `get-session` address guards call, e.g. `http://khatm:4100/api/auth/get-session`      |
 | `issuer`           | yes      | The issuer guards report to policies, e.g. `portal`                                                    |
 | `claims`           | yes      | User fields exposed to guards as claims, no duplicates                                                 |

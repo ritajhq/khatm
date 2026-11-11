@@ -45,9 +45,9 @@ deploy:
       env:
         KHATM_STORE: /data/khatm.db
         KHATM_ARTIFACTS: /data/artifacts
-        KHATM_CONTROL_PORT: "4101"
+        KHATM_CONTROL_PORT: '4101'
         KHATM_MANIFEST: /config/manifest.json
-        KHATM_CONFIRM: "true"
+        KHATM_CONFIRM: 'true'
         DATABASE: /data/auth.db
         # Demo only: a fixed secret anyone can read here.
         AUTH_SECRET: demo-secret-do-not-use-outside-the-demo-0123456789
@@ -82,7 +82,7 @@ deploy:
       ports:
         http: 4200
       env:
-        PORT: "4200"
+        PORT: '4200'
         # URL spelled out: a ${compute.*} reference bakes to a bare port.
         KHATM_CONTROL_URL: http://control-guard:8080
         KHATM_SESSION_URL: http://khatm:4100/api/auth/get-session
@@ -105,10 +105,10 @@ deploy:
       ports:
         http: 9100
       env:
-        PORT: "9100"
+        PORT: '9100'
         INTROSPECTION_URL: http://khatm:4100/api/auth/get-session
         SIGN_OUT_URL: http://khatm:4100/api/auth/sign-out
-        LOGIN_URL: http://auth.khatm.localhost/login
+        LOGIN_URL: http://auth.khatm.lvh.me/login
       development:
         sync+restart:
           - app: demo/service
@@ -123,14 +123,14 @@ deploy:
       ports:
         http: 9200
       env:
-        PORT: "9200"
-        ISSUER: http://auth.khatm.localhost/api/auth
+        PORT: '9200'
+        ISSUER: http://auth.khatm.lvh.me/api/auth
         TOKEN_URL: http://khatm:4100/api/auth/oauth2/token
         JWKS_URL: http://khatm:4100/api/auth/jwks
         USERINFO_URL: http://khatm:4100/api/auth/oauth2/userinfo
         CLIENT_ID: partner
         CLIENT_SECRET: demo-partner-secret-do-not-use-outside-the-demo
-        REDIRECT_URI: http://partner.localhost/callback
+        REDIRECT_URI: http://partner.lvh.me/callback
       development:
         sync+restart:
           - app: demo/partner
@@ -140,22 +140,22 @@ deploy:
     gateway:
       type: gateway
       routes:
-        - host: auth.khatm.localhost
+        - host: auth.khatm.lvh.me
           path: /*
           target:
             service: khatm
             port: ${compute.khatm.http}
-        - host: console.khatm.localhost
+        - host: console.khatm.lvh.me
           path: /*
           target:
             service: console
             port: ${compute.console.http}
-        - host: service.khatm.localhost
+        - host: service.khatm.lvh.me
           path: /*
           target:
             service: service
             port: ${compute.service.http}
-        - host: partner.localhost
+        - host: partner.lvh.me
           path: /*
           target:
             service: partner

@@ -1,4 +1,15 @@
 services:
+  gateway:
+    image: 'caddy:2.11-alpine'
+    ports:
+      - '127.0.0.1:80:80'
+    networks:
+      - default
+    configs:
+      - source: gateway-caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - 'gateway-data:/data'
   console:
     image: 'console:latest'
     environment:
@@ -19,9 +30,11 @@ services:
           target: /app/login
           action: sync+restart
           initial_sync: true
+    restart: always
   control-guard:
     image: 'demo/control-guard:latest'
     environment: {}
+    restart: always
   khatm:
     image: 'demo/khatm:latest'
     environment:
@@ -53,6 +66,7 @@ services:
           target: /app/cli
           action: sync+restart
           initial_sync: true
+    restart: always
   partner:
     image: 'demo/partner:latest'
     environment:
@@ -70,6 +84,7 @@ services:
           target: /app
           action: sync+restart
           initial_sync: true
+    restart: always
   service:
     image: 'demo/service:latest'
     environment:
@@ -83,25 +98,10 @@ services:
           target: /app
           action: sync+restart
           initial_sync: true
-  gateway:
-    image: 'caddy:2.11-alpine'
-    ports:
-      - '80:80'
-    networks:
-      - default
-    configs:
-      - source: gateway-caddyfile
-        target: /etc/caddy/Caddyfile
-    volumes:
-      - 'gateway-data:/data'
-    depends_on:
-      - console
-      - khatm
-      - partner
-      - service
+    restart: always
 volumes:
-  khatm-data: {}
   gateway-data: {}
+  khatm-data: {}
 configs:
   gateway-caddyfile:
     content: "http://auth.khatm.localhost {\n\thandle /* {\n\t\treverse_proxy http://khatm:4100\n\t}\n}\n\nhttp://console.khatm.localhost {\n\thandle /* {\n\t\treverse_proxy http://console:4200\n\t}\n}\n\nhttp://service.khatm.localhost {\n\thandle /* {\n\t\treverse_proxy http://service:9100\n\t}\n}\n\nhttp://partner.localhost {\n\thandle /* {\n\t\treverse_proxy http://partner:9200\n\t}\n}\n"

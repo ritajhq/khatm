@@ -1,5 +1,10 @@
 import { sessionCookieName } from '@khatm/contract/guard'
-import { isWithinDomain, type PlacedManifest, type Reading } from '@khatm/spec'
+import {
+  isWithinDomain,
+  LoopbackHost,
+  type PlacedManifest,
+  type Reading,
+} from '@khatm/spec'
 
 /**
  * `ok` passed, `info` is something to know or do (like a redirect URI to
@@ -13,8 +18,6 @@ export interface Finding {
   readonly severity: Severity
   readonly message: string
 }
-
-const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|.*\.localhost)$/
 
 /** Whether a failure anywhere should stop a script. */
 export function failed(findings: readonly Finding[]): boolean {
@@ -52,7 +55,7 @@ export function configFindings(resolved: PlacedManifest): Finding[] {
   const findings: Finding[] = []
   const base = new URL(auth.baseURL)
 
-  if (base.protocol === 'http:' && !LOCAL.test(base.hostname)) {
+  if (base.protocol === 'http:' && !LoopbackHost.Matches(base.hostname)) {
     findings.push({
       check: 'base-url',
       severity: 'warn',

@@ -28,6 +28,7 @@ export {
   Manifest,
   parseManifest,
 } from './manifest.ts'
+export { LoopbackHost } from './loopback-host.ts'
 export { isWithinDomain, Origin } from './origin.ts'
 export {
   type ChangeImpact,
