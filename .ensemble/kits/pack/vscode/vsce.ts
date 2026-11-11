@@ -15,10 +15,26 @@ export class Vsce {
     return result.code;
   }
 
-  /** Publishes the unpacked extension folder `extension`; authenticates with VSCE_PAT from the environment. */
+  /** Publishes the unpacked extension folder `extension`; authenticates with VSCE_PAT from the environment. A version already on the Marketplace counts as published, so `ens release resume` can rerun it. */
   async publish(extension: string): Promise<number> {
-    const result = await this.run(extension, ["publish"]);
+    const result = await this.run(extension, ["publish", "--skip-duplicate"]);
     return result.code;
+  }
+
+  /** Checks that VSCE_PAT has publish rights for `publisher`, without publishing anything — the reason vsce gives when it hasn't. */
+  async verifyPublisher(publisher: string): Promise<void> {
+    const result =
+      await $`${this.denoExe} run -A --no-lock npm:@vscode/vsce@3.9.2 verify-pat ${publisher}`
+        .stdout("piped")
+        .stderr("piped")
+        .noThrow();
+    if (result.code === 0) return;
+    throw new Error(
+      `VSCE_PAT can't publish as Marketplace publisher "${publisher}" — ${
+        result.stderr.trim() || result.stdout.trim() ||
+        `vsce exited with code ${result.code}`
+      }`,
+    );
   }
 
   // The bundle is self-contained, so there are no node_modules to collect, and

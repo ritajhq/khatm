@@ -35,6 +35,7 @@ import {
   KeyedSecretResolver,
   ProcessWorkers,
   ProxyTraffic,
+  WorkerProgram,
 } from './adapters.ts'
 import { EventLog } from './control.ts'
 import { Bundles } from './bundles.ts'
@@ -55,6 +56,8 @@ export interface RuntimeConfig {
   artifactsDirectory: string
   /** The worker app's entry point. */
   workerEntry: string
+  /** The Deno config a worker run from source resolves its imports with. */
+  workerConfig?: string
   /** Environment for workers, on top of this process's own. */
   workerEnv?: Record<string, string>
   secrets?: SecretSource
@@ -92,7 +95,10 @@ export async function createRuntime(config: RuntimeConfig): Promise<Runtime> {
   const events = new EventLog()
   const store = new SqlRevisionStore(client)
   const bundles = new Bundles(store)
-  const workers = new ProcessWorkers(config.workerEntry, config.workerEnv)
+  const workers = new ProcessWorkers(
+    new WorkerProgram(config.workerEntry, config.workerConfig),
+    config.workerEnv,
+  )
   const audit = new SqlAuditLog(client)
   const deployment: Deployment = new Deployment({
     store,

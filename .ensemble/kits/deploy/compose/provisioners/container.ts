@@ -1,7 +1,6 @@
 import * as KitSdk from "@ensemble/kit-sdk";
 import { composeSecretWiring } from "../secret-wiring.ts";
 import { publishedPorts } from "./published-ports.ts";
-import { hostAccess } from "../host-access.ts";
 
 /**
  * A `mounts` entry (`{ source, path, readOnly? }`, `source` already resolved
@@ -82,12 +81,12 @@ function developBlock(
 }
 
 /**
- * Fulfills `container-orchestrated` on compose: an image, its environment
+ * Fulfills `container` on compose: an image, its environment
  * (`env` plus any `envSecrets`, each resolved to compose's own `${VAR}`
  * interpolation placeholder), any networks it attaches to, any `mounts` as
  * service-level `volumes:` entries, and — when the resource declares one —
- * its `develop.watch` sync wiring. No `ports:` entry under `ens deploy`
- * (`hostAccess` adds ephemeral ones under `ens develop`): a compute's own
+ * its `develop.watch` sync wiring. No `ports:` entry unless the manifest
+ * publishes one: a compute's own
  * `ports` param is only the port the container *listens on* — reachable over
  * the compose network by name (`http://<service>:<port>`, what the gateway's
  * own `proxy_pass` and every `${compute.*}` reference resolve to) or via
@@ -97,70 +96,66 @@ function developBlock(
  * server all listen on 8000) would collide. `replicas` has no compose-native
  * equivalent outside swarm mode, so it's silently dropped rather than
  * rendered as something misleading — Appendix A's own golden output has no
- * trace of it either. Declares no outputs (Phase 2's
- * `container-orchestrated.v1` contract declares none): a compute's ports are
+ * trace of it either. It always gets `restart: always`: the container comes back
+ * after a crash or a reboot. A compute has no `class`.
+ * Declares no outputs (Phase 2's
+ * `container.v1` contract declares none): a compute's ports are
  * referenced directly off its own `ports` param, not through a
  * provisioner-declared output.
  */
 /**
- * The resource's environment plus its `development.env` additions, under
- * `ens develop` only. An addition naming a variable the resource already
- * sets is an error, not an override: development may run with more than
- * production, never with something different.
+ * A `files` param (`{ path, content }` entries, each file already read by
+ * core — see `container.v1`'s contract comment) as compose
+ * `configs:`: one inline config per file, mounted at its path. Each config is
+ * named after its content's hash, because compose reads an inline config only
+ * when it creates a container: a changed file is a new config, which compose
+ * recreates the container for, where the same name would keep serving the
+ * old content.
  */
-function withDevelopmentEnv(
-  request: KitSdk.Deploy.ResolvedRequest,
-  environment: Record<string, string>,
-): Record<string, string> {
-  if (request.params.development === undefined) return environment;
-  // A kit-sdk older than `development.env` parses no `env` at all.
-  const additions = KitSdk.Deploy.parseDevelopmentBlock(
-    request.params.development,
-  ).env ?? {};
-  const replaced = Object.keys(additions).filter((name) => name in environment);
-  if (replaced.length > 0) {
-    throw new Error(
-      `compute.${request.name}: development.env may only add variables, but ${
-        replaced.join(", ")
-      } already set by env/envSecrets.`,
+async function fileConfigs(
+  service: string,
+  files: unknown,
+): Promise<{
+  mounts: { source: string; target: string }[];
+  configs: Record<string, { content: string }>;
+}> {
+  const mounts: { source: string; target: string }[] = [];
+  const configs: Record<string, { content: string }> = {};
+  if (!Array.isArray(files)) return { mounts, configs };
+  for (
+    const { path, content } of files as { path: string; content: string }[]
+  ) {
+    const digest = new Uint8Array(
+      await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(`${path}\n${content}`),
+      ),
     );
+    const hash = [...digest.slice(0, 6)].map((byte) =>
+      byte.toString(16).padStart(2, "0")
+    ).join("");
+    const name = `${service}-file-${hash}`;
+    configs[name] = { content };
+    mounts.push({ source: name, target: path });
   }
-  if (request.mode !== "development") return environment;
-  return { ...environment, ...additions };
+  return { mounts, configs };
 }
 
-/** The ports a compute listens on (its `ports` param, name → number), in declaration order. */
-function containerPorts(ports: unknown): number[] {
-  if (typeof ports !== "object" || ports === null) return [];
-  return Object.values(ports as Record<string, unknown>).filter(
-    (port): port is number => typeof port === "number",
-  );
-}
-
-export function containerOrchestratedProvisioner(): KitSdk.Deploy.Provisioner {
+export function containerProvisioner(): KitSdk.Deploy.Provisioner {
   return {
     // deno-lint-ignore require-await
-    matches: async (resource) =>
-      resource.declaration.type === "container-orchestrated",
+    matches: async (resource) => resource.declaration.type === "container",
     // deno-lint-ignore require-await
-    describe: async () => "container-orchestrated (compose service)",
-    // deno-lint-ignore require-await
+    describe: async () => "container (compose service)",
     provision: async (request) => {
       const develop = developBlock(request.params.development);
+      const files = await fileConfigs(request.name, request.params.files);
       const published = publishedPorts(
         request.params.publish,
         request.params.ports,
+        request.development,
       );
-      // `ens develop`'s ephemeral host ports cover what isn't published
-      // explicitly; a port the manifest published is not also given a second,
-      // random mapping.
-      const ephemeral = hostAccess(
-        request,
-        containerPorts(request.params.ports).filter((port) =>
-          !published.containerPorts.includes(port)
-        ),
-      ).ports ?? [];
-      const hostPorts = [...published.entries, ...ephemeral];
+      const hostPorts = published.entries;
       return {
         fragment: {
           category: request.category,
@@ -168,13 +163,13 @@ export function containerOrchestratedProvisioner(): KitSdk.Deploy.Provisioner {
           content: {
             service: {
               image: request.params.image,
-              environment: withDevelopmentEnv(request, {
+              environment: {
                 ...(request.params.env as Record<string, string> ?? {}),
                 ...envSecretVariables(
                   request.params.envSecrets,
                   request.secrets,
                 ),
-              }),
+              },
               ...(request.params.networks
                 ? { networks: request.params.networks }
                 : {}),
@@ -183,7 +178,10 @@ export function containerOrchestratedProvisioner(): KitSdk.Deploy.Provisioner {
                 : {}),
               ...(develop ? { develop } : {}),
               ...(hostPorts.length > 0 ? { ports: hostPorts } : {}),
+              ...(files.mounts.length > 0 ? { configs: files.mounts } : {}),
+              restart: "always",
             },
+            ...(files.mounts.length > 0 ? { configs: files.configs } : {}),
           },
         },
         outputs: {},

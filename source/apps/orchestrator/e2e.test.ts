@@ -9,6 +9,10 @@ import { openSql } from './sql.ts'
 
 const POSTGRES = Deno.env.get('KHATM_TEST_POSTGRES')
 const WORKER = new URL('../worker/main.ts', import.meta.url).pathname
+const WORKER_CONFIG = new URL(
+  '../../../.ensemble/ecosystems/deno/deno.json',
+  import.meta.url,
+).pathname
 const ORIGIN = 'http://localhost:4100'
 
 function manifest(
@@ -99,6 +103,7 @@ async function scenario(
     store: storeLocation,
     artifactsDirectory: `${dir}/artifacts`,
     workerEntry: WORKER,
+    workerConfig: WORKER_CONFIG,
     workerEnv: values,
     secrets: { env: (name) => values[name], readFile: Deno.readTextFileSync },
     deployment: {

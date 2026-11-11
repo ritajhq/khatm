@@ -33,7 +33,7 @@ deploy:
 
   compute:
     khatm:
-      type: container-orchestrated
+      type: container
       image: ${release.demo/khatm}
       replicas: 1
       ports:
@@ -69,14 +69,14 @@ deploy:
 
     # Internal only: the console reaches the control API through it.
     control-guard:
-      type: container-orchestrated
+      type: container
       image: ${release.demo/control-guard}
       replicas: 1
       ports:
         http: 8080
 
     console:
-      type: container-orchestrated
+      type: container
       image: ${release.console}
       replicas: 1
       ports:
@@ -99,7 +99,7 @@ deploy:
     # A service behind khatm: shows whether you are signed in, and what
     # khatm tells it about you.
     service:
-      type: container-orchestrated
+      type: container
       image: ${release.demo/service}
       replicas: 1
       ports:
@@ -117,7 +117,7 @@ deploy:
     # A third-party site on its own domain, outside khatm's cookie: it signs
     # users in through OAuth ("Login with Ritaj").
     partner:
-      type: container-orchestrated
+      type: container
       image: ${release.demo/partner}
       replicas: 1
       ports:

@@ -1,6 +1,5 @@
 import { basename } from "@std/path";
 import * as KitSdk from "@ensemble/kit-sdk";
-import { hostAccess } from "../host-access.ts";
 import { composeSecretWiring } from "../secret-wiring.ts";
 
 const POSTGRES_PORT = 5432;
@@ -13,7 +12,7 @@ const POSTGRES_PORT = 5432;
  * `.sql`/`.sql.gz`/`.sh` files there in filename order against a fresh
  * (empty) data volume. `[]` when there's no `init` param — same
  * "absent, not empty" convention `portMappings`/`mountVolumes` use on
- * container-orchestrated's own provisioner.
+ * container's own provisioner.
  */
 function initMounts(init: unknown): string[] {
   if (!Array.isArray(init)) return [];
@@ -67,7 +66,6 @@ export function relationalProvisioner(): KitSdk.Deploy.Provisioner {
               },
               ...(volumes.length > 0 ? { volumes } : {}),
               ...(critical ? { restart: "always" } : {}),
-              ...hostAccess(request, [POSTGRES_PORT]),
             },
             ...(critical ? { volumes: { [volumeName]: {} } } : {}),
           },

@@ -7,6 +7,7 @@ import {
   type Tls,
   tlsMode,
 } from "./caddy-config.ts";
+import { LocalProxy } from "./local-proxy.ts";
 
 /**
  * Caddy's own official image, and the reason this kit's gateway is Caddy:
@@ -120,11 +121,18 @@ function ingressNetworks(value: unknown): readonly string[] {
  * no host port at all — nothing on the host can reach it around that proxy,
  * and two such stacks on one host never fight over port 80.
  *
+ * A gateway on ingress networks carries, in every mode, the labels the shared
+ * `LocalProxy` routes its hosts by. They do nothing on a host without one;
+ * `ens develop` starts the proxy (`../watch.ts`), so the hosts a manifest
+ * describes for a real host answer there too.
+ *
  * Published on `8443:443` for `tls: internal`, `80:80` for `none` — HTTPS
  * only in the former case, deliberately: Caddy's automatic HTTP→HTTPS
  * redirect names Caddy's own 443, which a host-side 8443 mapping can't
  * reflect, so publishing 80 alongside it would only produce redirects to a
- * port nothing is listening on.
+ * port nothing is listening on. A development session binds them to loopback,
+ * as it does a compute's published ports; the shared `LocalProxy` is the one
+ * thing that stays on every interface.
  */
 /**
  * Pushes the rendered Caddyfile into the running gateway through Caddy's
@@ -133,16 +141,19 @@ function ingressNetworks(value: unknown): readonly string[] {
  * container, and doesn't recreate one when only that content changed: without
  * this, a redeploy that adds a route leaves the gateway serving the old ones.
  * Loading the same config again is a no-op for Caddy, so it is safe on every
- * apply. Retried while a freshly started Caddy brings its admin API up.
+ * apply. Retried while a freshly started Caddy brings its admin API up, which
+ * compose reports for each try ("service is not running"): only the last
+ * failure is worth the developer's attention, so only that one is said.
  */
 export function caddyReloadScript(service: string, config: string): string {
   return `for attempt in 1 2 3 4 5 6 7 8 9 10; do
   docker compose -f "$ENS_ARTIFACT_PATH" -p "$ENS_DEPLOYMENT_NAME" exec -T ${service} \
-    wget -qO- --header 'Content-Type: text/caddyfile' --post-file=/dev/stdin http://127.0.0.1:2019/load <<'ENS_CADDYFILE' && exit 0
+    wget -qO- --header 'Content-Type: text/caddyfile' --post-file=/dev/stdin http://127.0.0.1:2019/load <<'ENS_CADDYFILE' 2>/dev/null && exit 0
 ${config.trimEnd()}
 ENS_CADDYFILE
   sleep 1
 done
+echo "${service}: Caddy didn't take its Caddyfile; see: docker compose -p $ENS_DEPLOYMENT_NAME logs ${service}" >&2
 exit 1`;
 }
 
@@ -201,6 +212,33 @@ export function gatewayIngress(
   };
 }
 
+/**
+ * The links of a gateway reached through the local proxy: one per distinct
+ * (service, host) pair, HTTPS on the proxy's 443, so no port. A wildcard host
+ * is every name under it, not one to open, and a route with no host has no
+ * name the proxy could match.
+ */
+export function proxiedEntrypoints(
+  routes: readonly Route[],
+): KitSdk.Deploy.Render.Entrypoint[] {
+  const entrypoints = new Map<
+    string,
+    { service: string; url: string; paths: string[] }
+  >();
+  for (const route of routes) {
+    if (route.host === "" || route.host.startsWith("*")) continue;
+    const key = `${route.target.service} ${route.host}`;
+    const entrypoint = entrypoints.get(key) ?? {
+      service: route.target.service,
+      url: `https://${route.host}`,
+      paths: [],
+    };
+    entrypoint.paths.push(routeMatch(route));
+    entrypoints.set(key, entrypoint);
+  }
+  return [...entrypoints.values()];
+}
+
 export function gatewayProvisioner(): KitSdk.Deploy.Provisioner {
   return {
     // deno-lint-ignore require-await
@@ -217,6 +255,7 @@ export function gatewayProvisioner(): KitSdk.Deploy.Provisioner {
       const alias = request.params.alias as string | undefined;
       const config = caddyfile(routes, tls);
       const listener = HOST_LISTENERS[tls];
+      const proxy = ingress.length > 0 ? new LocalProxy(ingress) : undefined;
 
       return {
         fragment: {
@@ -226,13 +265,23 @@ export function gatewayProvisioner(): KitSdk.Deploy.Provisioner {
             service: {
               image: CADDY_IMAGE,
               ...(ingress.length === 0
-                ? { ports: [`${listener.hostPort}:${listener.containerPort}`] }
+                ? {
+                  ports: [
+                    `${
+                      request.development ? "127.0.0.1:" : ""
+                    }${listener.hostPort}:${listener.containerPort}`,
+                  ],
+                }
                 : {}),
               networks: networkAttachments(ingress, alias ?? PROJECT_ALIAS),
+              ...(proxy ? { labels: proxy.labelsFor(routes, tls) } : {}),
               configs: [
                 { source: configName, target: "/etc/caddy/Caddyfile" },
               ],
               volumes: [`${volumeName}:/data`],
+              // `class: critical`: back after a crash or a reboot, as every
+              // other kind of resource here.
+              ...(request.class === "critical" ? { restart: "always" } : {}),
             },
             configs: {
               [configName]: { content: config },
@@ -245,13 +294,16 @@ export function gatewayProvisioner(): KitSdk.Deploy.Provisioner {
           name: `${request.name}-caddy-reload`,
           run: caddyReloadScript(request.name, config),
         }],
-        ...(ingress.length === 0
-          ? { entrypoints: gatewayEntrypoints(routes, tls) }
-          : {
+        entrypoints: ingress.length === 0
+          ? gatewayEntrypoints(routes, tls)
+          : proxiedEntrypoints(routes),
+        ...(ingress.length > 0
+          ? {
             ingresses: [
               gatewayIngress(request.name, ingress, alias, routes, tls),
             ],
-          }),
+          }
+          : {}),
       };
     },
   };

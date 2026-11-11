@@ -16,7 +16,7 @@ const FIXTURE = fromFileUrl(
 
 const registry = new KitSdk.Deploy.Contracts.Catalog([
   KitSdk.Deploy.Contracts.relationalV1,
-  KitSdk.Deploy.Contracts.containerOrchestratedV1,
+  KitSdk.Deploy.Contracts.containerV1,
   KitSdk.Deploy.Contracts.storageVolumeV1,
   KitSdk.Deploy.Contracts.gatewayV1,
   KitSdk.Deploy.Contracts.objectStorageV1,
@@ -141,6 +141,7 @@ Deno.test("compose kit: matches Appendix A's documented content exactly", async 
     environment: {
       DATABASE_URL: "postgres://appuser:${DB_PASSWORD:?}@primary:5432/appdb",
     },
+    restart: "always",
   });
 
   assertEquals(document.volumes, { "primary-data": {} });
@@ -190,11 +191,13 @@ Deno.test("compose kit: applyCommand runs docker compose up scoped by the deploy
 });
 
 Deno.test("compose kit: watchCommand runs docker compose watch scoped by the deployment's own project name, with --project-directory pointed at source/artifacts/ (what the container actually runs)", async () => {
+  const command = await composeKit.watchCommand?.(
+    "/repo/source/artifacts/deploy/phase7-smoke-test/compose.yaml",
+    "phase7-smoke-test",
+  );
+
   assertEquals(
-    await composeKit.watchCommand?.(
-      "/repo/source/artifacts/deploy/phase7-smoke-test/compose.yaml",
-      "phase7-smoke-test",
-    ),
+    command?.slice(command.indexOf("--") + 1),
     [
       "docker",
       "compose",
@@ -226,13 +229,13 @@ release:
 deploy:
   compute:
     web-a:
-      type: container-orchestrated
+      type: container
       image: \${release.web}
       replicas: 1
       ports:
         http: 8000
     web-b:
-      type: container-orchestrated
+      type: container
       image: \${release.web}
       replicas: 1
       ports:
@@ -262,7 +265,7 @@ release:
 deploy:
   compute:
     api:
-      type: container-orchestrated
+      type: container
       image: \${release.web}
       replicas: 1
       development:
@@ -329,7 +332,7 @@ release:
 deploy:
   compute:
     api:
-      type: container-orchestrated
+      type: container
       image: \${release.web}
       replicas: 1
       networks: ["\${external.edge-net.name}"]
@@ -393,7 +396,7 @@ release:
 deploy:
   compute:
     api:
-      type: container-orchestrated
+      type: container
       image: \${release.web}
       replicas: 1
       mounts:
@@ -559,7 +562,7 @@ deploy:
       class: critical
   compute:
     api:
-      type: container-orchestrated
+      type: container
       image: \${release.web}
       replicas: 1
       env:
@@ -664,7 +667,7 @@ deploy:
       name: edge
   compute:
     api:
-      type: container-orchestrated
+      type: container
       image: \${release.web}
       replicas: 1
       ports:
@@ -908,7 +911,9 @@ Deno.test("compose kit: a gateway on an ingress network reports where a router r
   const workload = new KitSdk.Deploy.Manifest.Parser().parse(WITH_GATEWAY);
   const { artifacts } = await renderNetworkingWorkload(workload);
 
-  assertEquals(artifacts.entrypoints, undefined);
+  assertEquals(artifacts.entrypoints?.map((entrypoint) => entrypoint.url), [
+    "https://example.localhost",
+  ]);
   assertEquals(artifacts.ingresses, [{
     service: "gateway",
     networks: ["edge"],

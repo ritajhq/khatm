@@ -79,6 +79,22 @@ export class ProxyTraffic implements Traffic {
   }
 }
 
+/**
+ * The worker app as `deno run` starts it. A bundled worker needs no
+ * config; one run from source needs the Deno config that maps its imports.
+ */
+export class WorkerProgram {
+  constructor(
+    private readonly entry: string,
+    private readonly config?: string,
+  ) {}
+
+  runArgs(): string[] {
+    const config = this.config === undefined ? [] : ['--config', this.config]
+    return ['run', '-A', '--no-prompt', ...config, this.entry]
+  }
+}
+
 /** Runs each worker as a child `deno run` of the worker app, on its own ports. */
 export class ProcessWorkers implements Workers {
   private count = 0
@@ -86,7 +102,7 @@ export class ProcessWorkers implements Workers {
   private readonly adminToken = crypto.randomUUID() + crypto.randomUUID()
 
   constructor(
-    private readonly workerEntry: string,
+    private readonly program: WorkerProgram,
     private readonly env: Record<string, string> = {},
     private readonly stopGraceMs = 5_000,
   ) {}
@@ -104,7 +120,7 @@ export class ProcessWorkers implements Workers {
     const id = `worker-${++this.count}`
     const process = ManagedProcess.start({
       command: Deno.execPath(),
-      args: ['run', '-A', '--no-prompt', this.workerEntry],
+      args: this.program.runArgs(),
       env: {
         ...this.env,
         PORT: String(port),

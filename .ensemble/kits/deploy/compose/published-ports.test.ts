@@ -1,29 +1,27 @@
 import { assertEquals, assertRejects } from "@std/assert";
-import * as KitSdk from "@ensemble/kit-sdk";
-import { containerOrchestratedProvisioner } from "./provisioners/container-orchestrated.ts";
+import { containerProvisioner } from "./provisioners/container.ts";
 
 async function hostPorts(
   params: Record<string, unknown>,
-  mode: KitSdk.Deploy.Mode,
+  development?: boolean,
 ): Promise<string[] | undefined> {
-  const outcome = await containerOrchestratedProvisioner().provision!({
+  const outcome = await containerProvisioner().provision!({
     category: "compute",
     name: "router",
-    type: "container-orchestrated",
+    type: "container",
     params: { image: "router:dev", ...params },
     values: {},
     secrets: {},
-    mode,
+    ...(development === undefined ? {} : { development }),
   });
   return (outcome.fragment.content as { service: { ports?: string[] } })
     .service.ports;
 }
 
-Deno.test("compose kit: a published compute port is mapped to its host port under ens deploy, where nothing else is published", async () => {
+Deno.test("compose kit: a published compute port is mapped to its host port, and nothing else is published", async () => {
   assertEquals(
     await hostPorts(
       { ports: { https: 443 }, publish: { https: 443 } },
-      "deployment",
     ),
     ["443:443"],
   );
@@ -33,26 +31,14 @@ Deno.test("compose kit: a published port takes the host port the manifest names,
   assertEquals(
     await hostPorts(
       { ports: { https: 443 }, publish: { https: "8443" } },
-      "deployment",
     ),
     ["8443:443"],
   );
 });
 
-Deno.test("compose kit: under ens develop, a published port isn't also given an ephemeral mapping, but the others still are", async () => {
-  assertEquals(
-    await hostPorts({
-      ports: { https: 443, metrics: 9100 },
-      publish: { https: 443 },
-    }, "development"),
-    ["443:443", "9100"],
-  );
-});
-
 Deno.test("compose kit: publishing a port the compute doesn't declare, or a host port out of range, is rejected", async () => {
   await assertRejects(
-    () =>
-      hostPorts({ ports: { https: 443 }, publish: { http: 80 } }, "deployment"),
+    () => hostPorts({ ports: { https: 443 }, publish: { http: 80 } }),
     Error,
     'port "http"',
   );
@@ -60,9 +46,28 @@ Deno.test("compose kit: publishing a port the compute doesn't declare, or a host
     () =>
       hostPorts(
         { ports: { https: 443 }, publish: { https: 70000 } },
-        "deployment",
       ),
     Error,
     "between 1 and 65535",
   );
+});
+
+Deno.test("compose kit: a development session binds a published port to loopback", async () => {
+  assertEquals(
+    await hostPorts(
+      { ports: { https: 443 }, publish: { https: "8443" } },
+      true,
+    ),
+    ["127.0.0.1:8443:443"],
+  );
+});
+
+Deno.test("compose kit: a deployment keeps every interface, however it says so", async () => {
+  const params = { ports: { https: 443 }, publish: { https: 8443 } };
+  assertEquals(await hostPorts(params), ["8443:443"]);
+  assertEquals(await hostPorts(params, false), ["8443:443"]);
+});
+
+Deno.test("compose kit: a development session publishes only what the manifest does", async () => {
+  assertEquals(await hostPorts({ ports: { https: 443 } }, true), undefined);
 });

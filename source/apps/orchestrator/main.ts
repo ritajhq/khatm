@@ -39,6 +39,7 @@ async function main(): Promise<void> {
     artifactsDirectory: Deno.env.get('KHATM_ARTIFACTS') ?? './khatm-artifacts',
     workerEntry: Deno.env.get('KHATM_WORKER_ENTRY') ??
       new URL('../worker/main.ts', import.meta.url).pathname,
+    workerConfig: Deno.env.get('KHATM_WORKER_CONFIG'),
     onEvent: (event) => console.log(JSON.stringify(event)),
   })
 

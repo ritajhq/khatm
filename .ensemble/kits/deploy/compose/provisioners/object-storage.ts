@@ -1,10 +1,9 @@
 import * as KitSdk from "@ensemble/kit-sdk";
 import { composeSecretWiring } from "../secret-wiring.ts";
-import { hostAccess } from "../host-access.ts";
 import { garageSeedScript, garageToml } from "./garage-config.ts";
 
 const GARAGE_IMAGE = "dxflrs/garage:v1.0.1";
-/** The port Garage's own S3 API binds *inside* the container (the `api_bind_addr` `garageToml` renders, and what `${storage.<name>.url}` addresses over the compose network). Published on the host only under `ens develop` (`hostAccess`): under `ens deploy` a host-side S3 API would expose the bucket past the stack network. */
+/** The port Garage's own S3 API binds *inside* the container (the `api_bind_addr` `garageToml` renders, and what `${storage.<name>.url}` addresses over the compose network). */
 const S3_API_PORT = 3900;
 
 /**
@@ -40,7 +39,8 @@ function requiredCredential(
  * already uses for its data volume — anything less than critical is ephemeral,
  * losing the bucket's layout/keys/objects on every restart (acceptable for a
  * "spin it up for now" instance, not for one meant to keep data; the seed
- * command simply re-seeds the fresh container).
+ * command simply re-seeds the fresh container) — and `restart: always`, so it
+ * comes back after a crash or a reboot.
  */
 export function objectStorageProvisioner(): KitSdk.Deploy.Provisioner {
   return {
@@ -51,6 +51,12 @@ export function objectStorageProvisioner(): KitSdk.Deploy.Provisioner {
     // deno-lint-ignore require-await
     describe: async () => "object storage (Garage container)",
     provision: async (request) => {
+      for (const param of ["contents", "development", "cors"]) {
+        if (request.params[param] === undefined) continue;
+        throw new Error(
+          `storage.${request.name}: "${param}" isn't supported by the compose kit — its Garage buckets can't be filled from a release yet.`,
+        );
+      }
       const bucket = request.params.bucket as string;
       const accessKey = composeSecretWiring(
         requiredCredential(
@@ -80,12 +86,14 @@ export function objectStorageProvisioner(): KitSdk.Deploy.Provisioner {
           content: {
             service: {
               image: GARAGE_IMAGE,
-              ...hostAccess(request, [S3_API_PORT]),
               configs: [
                 { source: tomlConfigName, target: "/etc/garage.toml" },
               ],
               ...(critical
-                ? { volumes: [`${volumeName}:/var/lib/garage`] }
+                ? {
+                  volumes: [`${volumeName}:/var/lib/garage`],
+                  restart: "always",
+                }
                 : {}),
             },
             configs: {
@@ -94,8 +102,12 @@ export function objectStorageProvisioner(): KitSdk.Deploy.Provisioner {
             ...(critical ? { volumes: { [volumeName]: {} } } : {}),
           },
         },
+        // A browser has no address of its own for the bucket here.
+        // `publicUrl` is the stack network's address, then — presigned URLs
+        // for a page need a gateway route.
         outputs: {
           url: `http://${request.name}:${S3_API_PORT}`,
+          publicUrl: `http://${request.name}:${S3_API_PORT}`,
           bucket,
         },
         initCommands: [{

@@ -9,6 +9,10 @@ const CHROMIUM = Deno.env.get('CHROMIUM') ?? '/opt/pw-browsers/chromium'
 const DIST =
   new URL('../../artifacts/login/index.html', import.meta.url).pathname
 const WORKER = new URL('../worker/main.ts', import.meta.url).pathname
+const WORKER_CONFIG = new URL(
+  '../../../.ensemble/ecosystems/deno/deno.json',
+  import.meta.url,
+).pathname
 const available = (() => {
   try {
     Deno.statSync(CHROMIUM)
@@ -85,6 +89,7 @@ Deno.test({
       store: `${dir}/orchestrator.db`,
       artifactsDirectory: `${dir}/artifacts`,
       workerEntry: WORKER,
+      workerConfig: WORKER_CONFIG,
       workerEnv: values,
       secrets: { env: (name) => values[name], readFile: Deno.readTextFileSync },
       deployment: { health: { timeoutMs: 20_000, intervalMs: 100 } },
