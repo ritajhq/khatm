@@ -275,6 +275,8 @@ async function scenario(
         // The apps are on *.localhost with no cookie domain: true, and worth saying.
         'warn cookie-domain',
         'warn cookie-domain',
+        // Nothing says sign-up is closed, so anyone can register.
+        'warn sign-up',
         'ok secrets',
         'ok database',
         'ok worker',
@@ -325,6 +327,126 @@ async function scenario(
     Deno.removeSync(dir, { recursive: true })
   }
 }
+
+/** A real worker behind the proxy, for a manifest whose sign-up is closed and then opened. */
+async function closedScenario(dir: string) {
+  const values: Record<string, string> = {
+    AUTH_SECRET: 'end-to-end-secret-with-plenty-of-entropy-0001',
+    DATABASE: `${dir}/auth.db`,
+    AUTH_BASE_URL: ORIGIN,
+    DASHBOARD_ORIGIN: 'http://dashboard.localhost:3000',
+    ADMIN_EMAIL: 'root@example.com',
+  }
+  const runtime = await createRuntime({
+    store: `${dir}/orchestrator.db`,
+    artifactsDirectory: `${dir}/artifacts`,
+    workerEntry: WORKER,
+    workerConfig: WORKER_CONFIG,
+    workerEnv: values,
+    secrets: { env: (name) => values[name], readFile: Deno.readTextFileSync },
+    deployment: {
+      health: { timeoutMs: 20_000, intervalMs: 100 },
+      drainMs: 2_000,
+    },
+  })
+  const port = freePort()
+  const server = runtime.proxy.serve({ port, hostname: '127.0.0.1' })
+  const post = (path: string, body: unknown) =>
+    fetch(`http://127.0.0.1:${port}/api/auth${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: ORIGIN },
+      body: JSON.stringify(body),
+    })
+  const admin = { author: 'e2e' }
+  const withSignUp = (mode: string | undefined) => {
+    const manifest = authored({ dialect: 'sqlite' }, ['dashboard'])
+    return {
+      ...manifest,
+      auth: {
+        ...manifest.auth,
+        ...(mode === undefined ? {} : { signUp: { mode } }),
+      },
+    }
+  }
+  const resolve = (authoredManifest: ReturnType<typeof withSignUp>) =>
+    defaultRegistry().resolve(parseManifest(authoredManifest))
+  try {
+    const closed = withSignUp('closed')
+    const first = await runtime.deployment.apply(
+      await runtime.deployment.plan(resolve(closed), closed),
+      admin,
+    )
+    await runtime.bootstrap.run()
+    const control = new ControlService(runtime, runtime.events)
+    const call = async (name: string, body: unknown) => {
+      const result = await control.handle(name, body, admin)
+      assertEquals(result.status, 200, JSON.stringify(result.body))
+      // deno-lint-ignore no-explicit-any
+      return result.body as any
+    }
+
+    // Nobody registers themselves, whatever the page says.
+    const refused = await post('/sign-up/email', {
+      email: 'stranger@example.com',
+      password: 'a-long-enough-password',
+      name: 'Stranger',
+    })
+    assertEquals(refused.status, 400)
+    assertEquals(
+      (await refused.json()).code,
+      'EMAIL_PASSWORD_SIGN_UP_DISABLED',
+    )
+
+    // Users come from the operator: the bootstrap block, and the control API.
+    await call('users.create', {
+      email: 'ada@example.com',
+      name: 'Ada',
+      password: 'a-long-enough-password',
+    })
+    const listed = await call('users.list', {}) as {
+      users: { email: string }[]
+    }
+    assertEquals(
+      listed.users.map((user) => user.email).sort(),
+      ['ada@example.com', 'root@example.com'],
+    )
+    const signedIn = await post('/sign-in/email', {
+      email: 'ada@example.com',
+      password: 'a-long-enough-password',
+    })
+    assertEquals(signedIn.status, 200)
+    await signedIn.body?.cancel()
+
+    // Opening it again is a restart, and registration then works.
+    const open = withSignUp('open')
+    const opening = await runtime.deployment.plan(resolve(open), open)
+    assertEquals(opening.plan.impact, 'restart')
+    assertEquals(opening.plan.steps.map((step) => step.path), [
+      'auth.signUp.mode',
+    ])
+    const second = await runtime.deployment.apply(opening, admin)
+    assertEquals(second.revision.parent, first.revision.id)
+    const registered = await post('/sign-up/email', {
+      email: 'stranger@example.com',
+      password: 'a-long-enough-password',
+      name: 'Stranger',
+    })
+    assertEquals(registered.status, 200)
+    await registered.body?.cancel()
+  } finally {
+    await server.shutdown()
+    await runtime.close()
+  }
+}
+
+Deno.test('e2e (sqlite): a closed instance refuses registration but not its operator, and opens again with a restart', async () => {
+  const dir = Deno.makeTempDirSync()
+  try {
+    await closedScenario(dir)
+  } finally {
+    Deno.removeSync(dir, { recursive: true })
+  }
+})
 
 Deno.test('e2e (sqlite): apply, swap without dropping requests, survive a bad apply', async () => {
   const dir = Deno.makeTempDirSync()

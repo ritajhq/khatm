@@ -8,7 +8,7 @@ import {
   CardTitle,
 } from '../components/ui/index.ts'
 import { type FormEvent, useState } from 'react'
-import { safeReturnTo } from '@khatm/pages'
+import { offersSignUp, safeReturnTo } from '@khatm/pages'
 import { authClient, continueAfterSignIn } from '../lib/auth-client.ts'
 import { usePage } from '../lib/context.tsx'
 import { Layout } from '../components/layout.tsx'
@@ -100,7 +100,7 @@ export function SignIn() {
               />
             </>
           )}
-          {config.emailAndPassword.enabled && (
+          {offersSignUp(config) && (
             <p data-khatm-part='switch' className='text-center text-sm'>
               {t('signIn.noAccount')}{' '}
               <a

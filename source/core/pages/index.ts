@@ -6,6 +6,7 @@ export {
 } from './messages.ts'
 export {
   hasSignInMethod,
+  offersSignUp,
   PageConfig,
   pageConfig,
   safeReturnTo,

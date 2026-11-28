@@ -93,6 +93,7 @@ type AuthSpec = {
   secrets: VersionedSecret[]; // Better Auth `secrets`; newest version signs and verifies session cookies, older ones only decrypt
   database: DatabaseSpec;
   emailAndPassword?: { enabled: boolean; requireVerification?: boolean };
+  signUp?: { mode: "open" | "closed" }; // absent is open; closed leaves account creation to the operator
   socialProviders: Record<
     ProviderId,
     { clientId: SecretRef; clientSecret: SecretRef }
@@ -340,7 +341,7 @@ own health endpoint.
 | Impact      | Examples                                                                                                                                                                                                                     | Handling                                                               |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | hot         | Branding, copy                                                                                                                                                                                                               | No process change                                                      |
-| restart     | New social provider, rate limits, an older secret version added (decryption only), the database URL or a provider credential changed behind the same ref                                                                     | Blue/green swap                                                        |
+| restart     | New social provider, rate limits, sign-up opened or closed, an older secret version added (decryption only), the database URL or a provider credential changed behind the same ref                                                                     | Blue/green swap                                                        |
 | migration   | Plugin added (organization, 2FA)                                                                                                                                                                                             | Additive migrate, then swap                                            |
 | manual      | Better Auth upgrade with a data step, a renamed field or table, a required column with no default on a populated table                                                                                                       | Apply refused until the operator runs the documented step and re-plans |
 | destructive | Plugin removed (its tables stay but go unused), a new newest secret version (it signs session cookies from then on), any secret version removed, a signing secret's value changed behind the same ref (all log everyone out) | Explicit confirmation                                                  |
@@ -769,6 +770,8 @@ never risks breaking auth.
   again before rendering.
 - **Headless** keeps the API and CORS for the declared apps and serves no
   `/login`, `/signup` or `/error`.
+- **A closed instance** (`auth.signUp.mode: closed`) has no sign-up page:
+  `/signup` redirects to `/login`, and the sign-in page has no link to it.
 
 ### Implementation notes
 

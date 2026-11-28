@@ -194,6 +194,28 @@ Deno.test('plan: a derived change says what it was derived from', async () => {
   )
 })
 
+Deno.test('plan: opening or closing sign-up is a restart, and the plan names it', async () => {
+  const closed = { auth: { signUp: { mode: 'closed' } } }
+  const open = { auth: { signUp: { mode: 'open' } } }
+  // A manifest that never mentions sign-up is open, so adding "closed" is a change of mode.
+  assertEquals(await stepsBetween({}, closed), [
+    { path: 'auth.signUp', impact: 'restart' },
+  ])
+  assertEquals(await stepsBetween(open, closed), [
+    { path: 'auth.signUp.mode', impact: 'restart' },
+  ])
+  assertEquals(await stepsBetween(closed, open), [
+    { path: 'auth.signUp.mode', impact: 'restart' },
+  ])
+  assertEquals(await stepsBetween(closed, {}), [
+    { path: 'auth.signUp', impact: 'restart' },
+  ])
+  const result = await plan(resolved(), resolved(closed))
+  assertEquals(result.impact, 'restart')
+  assertEquals(result.needsConfirmation, false)
+  assertEquals(result.isBlocked, false)
+})
+
 Deno.test('plan: an application change is a restart', async () => {
   assertEquals(
     await stepsBetween({}, {

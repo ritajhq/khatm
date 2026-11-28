@@ -2,6 +2,7 @@ import { assertEquals, assertMatch, assertThrows } from '@std/assert'
 import { authored, manifest } from './test-fixtures.ts'
 import { InvalidManifestError, parseManifest } from './manifest.ts'
 import { secretRefs } from './secret.ts'
+import { SignUp } from './sign-up.ts'
 
 function problemsOf(input: unknown): string[] {
   return assertThrows(() => parseManifest(input), InvalidManifestError)
@@ -14,6 +15,33 @@ Deno.test('parseManifest: fills defaults', () => {
   assertEquals(parsed.auth.hooks, [])
   assertEquals(parsed.auth.socialProviders, {})
   assertEquals(parsed.branding, { tokens: {}, messages: {} })
+})
+
+Deno.test('parseManifest: sign-up is open unless the manifest says otherwise, and a manifest that says nothing is unchanged', () => {
+  const silent = manifest()
+  assertEquals('signUp' in silent.auth, false)
+  assertEquals(SignUp.ModeOf(silent.auth.signUp), 'open')
+
+  const empty = manifest({ auth: { signUp: {} } })
+  assertEquals(empty.auth.signUp, { mode: 'open' })
+
+  for (const mode of ['open', 'closed'] as const) {
+    const parsed = manifest({ auth: { signUp: { mode } } })
+    assertEquals(SignUp.ModeOf(parsed.auth.signUp), mode)
+  }
+})
+
+Deno.test('parseManifest: a sign-up mode this version does not have is refused, and says which ones it has', () => {
+  assertEquals(
+    problemsOf(authored({ auth: { signUp: { mode: 'admitted' } } })),
+    [
+      'auth.signUp.mode: Unknown sign-up mode "admitted": this version of khatm supports "open" and "closed"',
+    ],
+  )
+  assertMatch(
+    problemsOf(authored({ auth: { signUp: { mode: 'closed', extra: 1 } } }))[0],
+    /^auth\.signUp:/,
+  )
 })
 
 Deno.test('parseManifest: an origin must be exact', () => {

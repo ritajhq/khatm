@@ -6,6 +6,7 @@ import { loadPages } from './pages.ts'
 const config: PageConfig = {
   name: 'Acme </title><script>alert(1)</script>',
   emailAndPassword: { enabled: true, requireVerification: false },
+  signUp: 'open',
   username: false,
   socialProviders: [],
   returnOrigins: ['https://app.example.com'],
@@ -14,7 +15,10 @@ const config: PageConfig = {
   slots: {},
 }
 
-async function serve(tokens: Record<string, string> = {}) {
+async function serve(
+  tokens: Record<string, string> = {},
+  pageConfig: PageConfig = config,
+) {
   const dist = Deno.makeTempDirSync()
   Deno.writeTextFileSync(
     `${dist}/index.html`,
@@ -23,7 +27,7 @@ async function serve(tokens: Record<string, string> = {}) {
   Deno.writeTextFileSync(`${dist}/main.js`, 'console.log(1)')
   Deno.writeTextFileSync(`${dist}/index.css`, 'body{}')
   Deno.writeTextFileSync(`${dist}/secret.txt`, 'nope')
-  const pages = await loadPages({ dist, config, tokens })
+  const pages = await loadPages({ dist, config: pageConfig, tokens })
   const auth = { handler: () => Promise.resolve(new Response('auth')) }
   const handle = createHandler(auth, { origins: [] }, pages)
   return {
@@ -50,6 +54,28 @@ Deno.test('pages: sign-in, sign-up and error render the same document with theme
     const redirect = await t.call('/')
     assertEquals(redirect.status, 302)
     assertEquals(redirect.headers.get('location'), '/login')
+  } finally {
+    t.cleanup()
+  }
+})
+
+Deno.test('pages: a closed instance has no sign-up page, and sends /signup to sign-in with its return_to', async () => {
+  const t = await serve({}, { ...config, signUp: 'closed' })
+  try {
+    const returnTo = encodeURIComponent('https://app.example.com/users')
+    const redirect = await t.call(`/signup?return_to=${returnTo}`)
+    assertEquals(redirect.status, 302)
+    assertEquals(
+      redirect.headers.get('location'),
+      `/login?return_to=${returnTo}`,
+    )
+    assertEquals((await t.call('/signup')).headers.get('location'), '/login')
+    // Sign-in and the error page are still there.
+    for (const path of ['/login', '/error']) {
+      const page = await t.call(path)
+      assertEquals(page.status, 200)
+      await page.body?.cancel()
+    }
   } finally {
     t.cleanup()
   }

@@ -17,12 +17,15 @@ const ASSETS: Readonly<Record<string, string>> = {
 
 /** Paths that show a page; `/` goes to the sign-in page. */
 const PAGES = new Set(['/login', '/signup', '/error'])
+const SIGN_UP = '/signup'
 
 /**
  * Serves the hosted pages: the page HTML with the branding tokens and the
  * page config filled in, and the built script and stylesheet. Returns
  * `undefined` for paths that are not the pages', so the caller can go on to
  * Better Auth. Everything is read at start, so a request never touches disk.
+ * A closed instance has no sign-up page: `/signup` goes to sign-in, keeping
+ * the query so a `return_to` survives.
  */
 export async function loadPages(
   options: PagesOptions,
@@ -49,6 +52,12 @@ export async function loadPages(
       return new Response(null, {
         status: 302,
         headers: { location: '/login' },
+      })
+    }
+    if (pathname === SIGN_UP && options.config.signUp === 'closed') {
+      return new Response(null, {
+        status: 302,
+        headers: { location: `/login${new URL(request.url).search}` },
       })
     }
     if (PAGES.has(pathname)) {

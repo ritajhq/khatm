@@ -183,6 +183,64 @@ Deno.test('eject: auth.ts is plain Better Auth that builds what khatm would', as
   }
 })
 
+Deno.test('eject: a closed sign-up is ejected as the same refusals, so leaving khatm does not open it', async () => {
+  const resolved = resolve(authored({
+    signUp: { mode: 'closed' },
+    socialProviders: {
+      github: {
+        clientId: { env: 'GH_ID' },
+        clientSecret: { env: 'GH_SECRET' },
+      },
+    },
+  }))
+  const dir = Deno.makeTempDirSync({ dir: import.meta.dirname })
+  const env = {
+    AUTH_SECRET_1: 'secret-one-with-plenty-of-entropy-00000001',
+    AUTH_SECRET_2: 'secret-two-with-plenty-of-entropy-00000002',
+    DATABASE: `${dir}/db.sqlite`,
+    GH_ID: 'github-id',
+    GH_SECRET: 'github-secret',
+  }
+  for (const [name, value] of Object.entries(env)) Deno.env.set(name, value)
+  try {
+    Deno.writeTextFileSync(
+      `${dir}/auth.ts`,
+      ejectAuth(resolved, { revision: 'r1', manifest: 'm1' }),
+    )
+    const { auth: ejected } = await import(`${dir}/auth.ts`)
+    assertEquals(ejected.options.emailAndPassword.disableSignUp, true)
+    assertEquals(ejected.options.socialProviders.github.disableSignUp, true)
+
+    const before = ejected.options.databaseHooks.user.create.before
+    const error = (status: string, body: unknown) => ({ status, body })
+    // Nothing is refused outside a request, or for the operator's own creation.
+    await before({}, undefined)
+    await before({}, { path: '/admin/create-user', error })
+    let refusal: unknown
+    try {
+      await before({}, { path: '/sign-in/social', error })
+    } catch (thrown) {
+      refusal = thrown
+    }
+    assertEquals(refusal, {
+      status: 'FORBIDDEN',
+      body: { message: 'Sign-up is closed', code: 'SIGN_UP_CLOSED' },
+    })
+  } finally {
+    for (const name of Object.keys(env)) Deno.env.delete(name)
+    Deno.removeSync(dir, { recursive: true })
+  }
+})
+
+Deno.test('ejectAuth: sign-up is left alone unless the manifest closes it', () => {
+  const open = ejectAuth(resolve(authored()), {
+    revision: 'r1',
+    manifest: 'm1',
+  })
+  assertEquals(open.includes('disableSignUp'), false)
+  assertEquals(open.includes('databaseHooks'), false)
+})
+
 Deno.test('ejectAuth: what the deployment supplies is read from its environment', () => {
   const resolved = defaultRegistry().resolve(portal({
     baseURL: { env: 'AUTH_BASE_URL' },

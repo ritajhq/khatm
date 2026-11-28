@@ -3,6 +3,7 @@ import type { PlacedManifest } from '@khatm/spec'
 import { openDatabase } from './database.ts'
 import { buildPlugin } from './plugins.ts'
 import { processSecrets, resolveSecret, type SecretSource } from './secrets.ts'
+import { SignUpGate } from './sign-up-gate.ts'
 
 export class UnknownCapabilityError extends Error {
   constructor(readonly names: string[]) {
@@ -41,13 +42,15 @@ export function createAuth(
       value: resolveSecret(secret.value, source),
     }))
 
+  const signUp = new SignUpGate(spec.signUp)
+
   const socialProviders = Object.fromEntries(
     Object.entries(spec.socialProviders).map(([id, credentials]) => [
       id,
-      {
+      signUp.socialProvider({
         clientId: resolveSecret(credentials.clientId, source),
         clientSecret: resolveSecret(credentials.clientSecret, source),
-      },
+      }),
     ]),
   )
 
@@ -86,10 +89,13 @@ export function createAuth(
     database: database.database as never,
     trustedOrigins,
     disabledPaths,
-    emailAndPassword: spec.emailAndPassword === undefined ? undefined : {
-      enabled: spec.emailAndPassword.enabled,
-      requireEmailVerification: spec.emailAndPassword.requireVerification,
-    },
+    emailAndPassword: spec.emailAndPassword === undefined
+      ? undefined
+      : signUp.emailAndPassword({
+        enabled: spec.emailAndPassword.enabled,
+        requireEmailVerification: spec.emailAndPassword.requireVerification,
+      }),
+    databaseHooks: signUp.databaseHooks(),
     socialProviders,
     plugins: [
       ...spec.plugins.map((plugin) => buildPlugin(plugin.kind, plugin.options)),

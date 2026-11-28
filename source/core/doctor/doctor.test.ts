@@ -20,7 +20,7 @@ const brief = (findings: Finding[]) =>
 const configOf = (resolved: ResolvedManifest) =>
   configFindings(placed(resolved))
 
-Deno.test('configFindings: portal is consistent, and its provider callback is listed', () => {
+Deno.test('configFindings: portal is consistent, and its provider callback is listed; open sign-up is warned about', () => {
   const findings = configOf(registry.resolve(portal({
     socialProviders: {
       github: {
@@ -29,12 +29,28 @@ Deno.test('configFindings: portal is consistent, and its provider callback is li
       },
     },
   })))
-  assertEquals(findings.filter(not('ok')), [{
-    check: 'oauth-redirect',
-    severity: 'info',
-    message:
-      'Register https://auth.ritaj.app/api/auth/callback/github as a redirect URI with github',
-  }])
+  assertEquals(brief(findings.filter(not('ok'))), [
+    'info oauth-redirect',
+    'warn sign-up',
+  ])
+  assertEquals(
+    findings.find((f) => f.check === 'oauth-redirect')?.message,
+    'Register https://auth.ritaj.app/api/auth/callback/github as a redirect URI with github',
+  )
+})
+
+Deno.test('configFindings: a closed sign-up is not warned about; an open one is, unless nobody could register', () => {
+  const warnsAboutSignUp = (auth: Record<string, unknown>) =>
+    configOf(registry.resolve(portal(auth))).some((f) =>
+      f.check === 'sign-up' && f.severity === 'warn'
+    )
+  assertEquals(warnsAboutSignUp({}), true)
+  assertEquals(warnsAboutSignUp({ signUp: { mode: 'open' } }), true)
+  assertEquals(warnsAboutSignUp({ signUp: { mode: 'closed' } }), false)
+  assertEquals(
+    warnsAboutSignUp({ emailAndPassword: { enabled: false } }),
+    false,
+  )
 })
 
 Deno.test('configFindings: cookies that never reach an app, and http in public', () => {
@@ -53,6 +69,7 @@ Deno.test('configFindings: cookies that never reach an app, and http in public',
     'warn base-url',
     'warn cookie-domain',
     'warn base-url',
+    'warn sign-up',
   ])
   assertEquals(failed(findings), false)
 })

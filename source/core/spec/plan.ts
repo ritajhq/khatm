@@ -336,6 +336,16 @@ function classify(
         'Guards are configured with the old value and stop recognizing sessions',
     }
   }
+  if (path === 'auth.signUp' || path.startsWith('auth.signUp.')) {
+    // Both Better Auth's options and the hosted pages' config are read when a
+    // worker starts, so a restart applies it. It touches no session and no
+    // account: closing sign-up leaves everyone who registered able to sign in.
+    return {
+      impact: 'restart',
+      reason:
+        'The new worker starts with sign-up open or closed; existing accounts and sessions are untouched',
+    }
+  }
   if (path === 'auth.baseURL') {
     const scheme = (url: Json | undefined) =>
       typeof url === 'string' ? new URL(url).protocol : undefined

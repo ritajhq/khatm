@@ -6,6 +6,7 @@ import { isEnvRef, placeable } from './env-ref.ts'
 import { CapabilityRef, PluginSpecs } from './plugin.ts'
 import { SecretRef, Secrets } from './secret.ts'
 import { SessionContract } from './session-contract.ts'
+import { SignUpSpec } from './sign-up.ts'
 
 const ProviderId = z.string().regex(/^[a-z][a-z0-9-]*$/)
 
@@ -18,6 +19,8 @@ export const AuthSpec = z.object({
     enabled: z.boolean(),
     requireVerification: z.boolean().optional(),
   }).strict().optional(),
+  /** Who may create an account. Left out, anyone may: `open`. */
+  signUp: SignUpSpec.optional(),
   socialProviders: z.record(
     ProviderId,
     z.object({ clientId: SecretRef, clientSecret: SecretRef }).strict(),

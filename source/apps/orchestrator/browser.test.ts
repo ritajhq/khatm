@@ -40,12 +40,16 @@ Deno.test({
       AUTH_SECRET: 'browser-test-secret-with-plenty-of-entropy-01',
       DATABASE: `${dir}/auth.db`,
     }
-    const authored = (branding: Record<string, unknown>) => ({
+    const authored = (
+      branding: Record<string, unknown>,
+      signUp?: { mode: string },
+    ) => ({
       auth: {
         baseURL: origin,
         secrets: [{ version: 1, value: { env: 'AUTH_SECRET' } }],
         database: { dialect: 'sqlite', url: { env: 'DATABASE' } },
         emailAndPassword: { enabled: true },
+        ...(signUp === undefined ? {} : { signUp }),
         plugins: [{ kind: 'username' }],
         applications: [
           {
@@ -159,6 +163,11 @@ Deno.test({
         await second.getByRole('link', { name: 'terms' }).getAttribute('rel'),
         'noopener noreferrer',
       )
+      // Sign-up is open, so the sign-in page offers it.
+      assertEquals(
+        await second.getByRole('link', { name: 'Sign up' }).count(),
+        1,
+      )
       if (shots) await second.screenshot({ path: `${shots}/sign-in.png` })
       await second.getByLabel('Email or username').fill('ada')
       await second.getByLabel('Password', { exact: true }).fill(
@@ -187,6 +196,65 @@ Deno.test({
       await it.getByRole('button', { name: 'Entra' }).waitFor()
       await it.getByText('Accedendo accetti i termini.').waitFor()
       await italian.close()
+
+      // Closed: no sign-up page or link, no registration over the API, and
+      // the people who already have an account still sign in.
+      await runtime.deployment.apply(
+        await runtime.deployment.plan(
+          defaultRegistry().resolve(
+            parseManifest(authored(branding, { mode: 'closed' })),
+          ),
+        ),
+        { author: 'browser-test' },
+      )
+      const shut = await browser.newContext({ locale: 'en-US' })
+      await shut.route(/localhost:390\d/, (route) => {
+        landed.push(route.request().url())
+        return route.fulfill({ body: 'landed', contentType: 'text/plain' })
+      })
+      const shutPage = await shut.newPage()
+      shutPage.on(
+        'console',
+        (m) => m.type() === 'error' && problems.push(m.text()),
+      )
+      shutPage.on('pageerror', (e) => problems.push(String(e)))
+      const returnTo = encodeURIComponent(`${ADMIN}/users`)
+      await shutPage.goto(`${origin}/signup?return_to=${returnTo}`)
+      await shutPage.getByLabel('Email or username').waitFor()
+      assertEquals(
+        new URL(shutPage.url()).pathname + new URL(shutPage.url()).search,
+        `/login?return_to=${returnTo}`,
+      )
+      assertEquals(
+        await shutPage.getByRole('link', { name: 'Sign up' }).count(),
+        0,
+      )
+      assertEquals(
+        await shutPage.getByLabel('Name', { exact: true }).count(),
+        0,
+      )
+      if (shots) {
+        await shutPage.screenshot({ path: `${shots}/sign-in-closed.png` })
+      }
+      const registration = await shut.request.post(
+        `${origin}/api/auth/sign-up/email`,
+        {
+          headers: { origin },
+          data: {
+            email: 'stranger@example.com',
+            password: 'a-long-enough-password',
+            name: 'Stranger',
+          },
+        },
+      )
+      assertEquals(registration.status(), 400)
+      await shutPage.getByLabel('Email or username').fill('ada')
+      await shutPage.getByLabel('Password', { exact: true }).fill(
+        'a-long-enough-password',
+      )
+      await shutPage.getByRole('button', { name: 'Sign in' }).click()
+      await shutPage.waitForURL(`${ADMIN}/users`)
+      await shut.close()
 
       // Headless: the API stays, the pages go.
       await runtime.deployment.apply(

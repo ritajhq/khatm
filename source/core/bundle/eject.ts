@@ -1,4 +1,9 @@
-import { isEnvRef, type ResolvedManifest, type SecretRef } from '@khatm/spec'
+import {
+  isEnvRef,
+  type ResolvedManifest,
+  type SecretRef,
+  SignUp,
+} from '@khatm/spec'
 
 function literal(value: unknown): string {
   return JSON.stringify(value)
@@ -83,12 +88,14 @@ export function ejectAuth(
   const secrets = [...auth.secrets].sort((a, b) => b.version - a.version)
     .map((s) => `    { version: ${s.version}, value: ${secret(s.value)} },`)
     .join('\n')
+  // Closed sign-up is more than a switch: see `SignUpGate` in `@khatm/auth`.
+  const closed = SignUp.ModeOf(auth.signUp) === 'closed'
   const social = Object.entries(auth.socialProviders).sort(([a], [b]) =>
     a.localeCompare(b)
   ).map(([id, c]) =>
     `    ${id}: { clientId: ${secret(c.clientId)}, clientSecret: ${
       secret(c.clientSecret)
-    } },`
+    },${closed ? ' disableSignUp: true,' : ''} },`
   ).join('\n')
   const origins = resolved.derived['trustedOrigins']?.value as
     | string[]
@@ -106,6 +113,21 @@ export function ejectAuth(
     enabled: ${auth.emailAndPassword.enabled},
     requireEmailVerification: ${
       auth.emailAndPassword.requireVerification ?? false
+    },${closed ? '\n    disableSignUp: true,' : ''}
+  },`)
+  }
+  if (closed) {
+    // Better Auth ignores `disableSignUp` for a provider's ID token, so users
+    // are also refused where they are created, except by an operator through
+    // the admin plugin and by code that runs outside any request.
+    lines.push(`databaseHooks: {
+    user: {
+      create: {
+        before: (_user, context) => {
+          if (!context || context.path === '/admin/create-user') return Promise.resolve()
+          throw context.error('FORBIDDEN', { message: 'Sign-up is closed', code: 'SIGN_UP_CLOSED' })
+        },
+      },
     },
   },`)
   }

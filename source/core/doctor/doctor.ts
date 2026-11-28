@@ -4,6 +4,7 @@ import {
   LoopbackHost,
   type PlacedManifest,
   type Reading,
+  SignUp,
 } from '@khatm/spec'
 
 /**
@@ -132,6 +133,14 @@ export function configFindings(resolved: PlacedManifest): Finding[] {
       check: 'sign-in',
       severity: 'warn',
       message: 'No sign-in method is enabled: nobody can sign in',
+    })
+  }
+  if (signIn && SignUp.ModeOf(auth.signUp) === 'open') {
+    findings.push({
+      check: 'sign-up',
+      severity: 'warn',
+      message:
+        'Sign-up is open: anyone can register. Guards decide what an account may do, but accounts accumulate and nothing verifies the email addresses they register with',
     })
   }
   if (branding.pages === 'headless' && firstParty.length === 0) {

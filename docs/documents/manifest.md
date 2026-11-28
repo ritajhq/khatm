@@ -179,6 +179,46 @@ write a different set of users.
 With this off and no social providers, the hosted pages have no way to sign in.
 `khatm doctor` flags that.
 
+### `signUp` (optional)
+
+Who may create an account:
+
+```json
+"signUp": { "mode": "closed" }
+```
+
+| Mode     | What happens                                                              |
+| -------- | ------------------------------------------------------------------------- |
+| `open`   | Anyone can register, as Better Auth does by default. This is the default. |
+| `closed` | Nobody registers themselves. Accounts come from the operator (see below). |
+
+Leave `signUp` out and the instance is open, exactly as it was before the field
+existed. Any other mode is rejected; `open` and `closed` are the only ones this
+version has.
+
+What `closed` does:
+
+- Better Auth refuses registration with email and password
+  (`POST /api/auth/sign-up/email` answers 400) and through every social
+  provider. It also refuses, at the point a user is created, any registration
+  that slips past those switches (Better Auth 1.7.6 skips a provider's switch
+  when its ID token is posted to `/api/auth/sign-in/social`): 403
+  `SIGN_UP_CLOSED`.
+- The hosted pages have no sign-up page, and the sign-in page has no link to
+  one: `/signup` goes to `/login`, keeping `return_to`. With `pages: headless`
+  your own apps decide what to show; the API refuses either way.
+- Existing users sign in as before.
+
+Accounts in a closed instance come from the operator, who is the only one
+allowed to create them: the `bootstrap` block (on first boot), `khatm users
+create <email> --name <name>` (add `--password-stdin` to give a password), or
+the console's Users screen. All three go through Better Auth's admin plugin.
+
+Changing the mode is a **restart**: the new worker starts with sign-up open or
+closed, and no account or session is touched. Closing sign-up does not remove
+anyone who already registered. `khatm doctor` warns when an instance that has a
+way to register is open.
+
 ### `socialProviders` (optional)
 
 Sign-in providers by Better Auth's provider id (lowercase letters, digits and
@@ -439,7 +479,7 @@ most disruptive step sets the impact of the whole apply.
 | Impact        | Meaning                                                                        | Typical causes                                                                                                                 |
 | ------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | `hot`         | Applies with no restart                                                        | Any `branding` change                                                                                                          |
-| `restart`     | A new worker starts and takes over with no sessions dropped                    | New claims, new applications, a new `baseURL`, most `auth` edits                                                               |
+| `restart`     | A new worker starts and takes over with no sessions dropped                    | New claims, new applications, a new `baseURL`, opening or closing sign-up, most `auth` edits                                   |
 | `migration`   | The database is migrated before the new worker takes traffic                   | Adding a plugin, adding the first OAuth app                                                                                    |
 | `manual`      | An operator must act first; `plan` says what                                   | Data checks Better Auth needs before an upgrade                                                                                |
 | `destructive` | Logs people out, breaks consumers or orphans data; needs explicit confirmation | Rotating the signing secret, changing `cookieDomain` or `database`, dropping a claim, removing a plugin, removing an OAuth app |
@@ -457,8 +497,8 @@ khatm doctor manifest.json
 ```
 
 This checks the manifest the way this installation would run it: missing
-secrets, pending migrations, a sign-in page with no sign-in method, a cookie
-strategy that guards can't use. Add `--guard <file.yaml>` to check consumers'
+secrets, pending migrations, a sign-in page with no sign-in method, open
+sign-up, a cookie strategy that guards can't use. Add `--guard <file.yaml>` to check consumers'
 idhn guard manifests against it.
 
 Then apply it:

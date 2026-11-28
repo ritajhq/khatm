@@ -2,6 +2,8 @@ import {
   landingApplication,
   type PlacedManifest,
   sanitizeSlot,
+  SignUp,
+  SignUpMode,
   SlotName,
 } from '@khatm/spec'
 import { z } from 'zod'
@@ -18,6 +20,8 @@ export const PageConfig = z.object({
     enabled: z.boolean(),
     requireVerification: z.boolean(),
   }),
+  /** Whether the pages offer to create an account: `closed` has no sign-up page and no link to one. */
+  signUp: SignUpMode,
   /** Sign in with a username as well as an email. */
   username: z.boolean(),
   socialProviders: z.array(z.string()),
@@ -40,6 +44,7 @@ export function pageConfig(resolved: PlacedManifest): PageConfig {
       enabled: auth.emailAndPassword?.enabled ?? false,
       requireVerification: auth.emailAndPassword?.requireVerification ?? false,
     },
+    signUp: SignUp.ModeOf(auth.signUp),
     username: auth.plugins.some((p) => p.kind === 'username'),
     socialProviders: Object.keys(auth.socialProviders).sort(),
     returnOrigins: firstParty.map((a) => a.origin),
@@ -70,6 +75,11 @@ export function sanitizedSlots(
 /** Whether the pages have any way to sign in at all. */
 export function hasSignInMethod(config: PageConfig): boolean {
   return config.emailAndPassword.enabled || config.socialProviders.length > 0
+}
+
+/** Whether the pages have a way to create an account, and say so. */
+export function offersSignUp(config: PageConfig): boolean {
+  return config.emailAndPassword.enabled && config.signUp === 'open'
 }
 
 /**

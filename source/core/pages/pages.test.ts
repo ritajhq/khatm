@@ -6,6 +6,7 @@ import {
   chooseLocale,
   DEFAULT_MESSAGES,
   hasSignInMethod,
+  offersSignUp,
   pageConfig,
   resolveMessages,
   safeReturnTo,
@@ -74,6 +75,26 @@ Deno.test('pageConfig: shows what the auth spec turns on and nothing secret', ()
   assertEquals(hasSignInMethod(config), true)
   assertEquals(
     hasSignInMethod(
+      pageConfig(resolved({ emailAndPassword: { enabled: false } })),
+    ),
+    false,
+  )
+})
+
+Deno.test('pageConfig: sign-up is open unless the manifest closes it, and a closed one offers none', () => {
+  const open = pageConfig(resolved())
+  assertEquals(open.signUp, 'open')
+  assertEquals(offersSignUp(open), true)
+
+  const closed = pageConfig(resolved({ signUp: { mode: 'closed' } }))
+  assertEquals(closed.signUp, 'closed')
+  assertEquals(offersSignUp(closed), false)
+  // Signing in is untouched: only creating an account goes.
+  assertEquals(hasSignInMethod(closed), true)
+
+  // Nothing to offer sign-up with when email and password is off.
+  assertEquals(
+    offersSignUp(
       pageConfig(resolved({ emailAndPassword: { enabled: false } })),
     ),
     false,
