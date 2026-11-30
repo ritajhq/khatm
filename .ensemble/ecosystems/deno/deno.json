@@ -140,6 +140,7 @@
       "@better-auth/oauth-provider": "npm:@better-auth/oauth-provider@1.7.6",
       "@std/assert": "jsr:@std/assert@1.0.14",
       "better-auth": "npm:better-auth@^1.7.3",
+      "better-auth/api": "npm:better-auth@^1.7.3/api",
       "better-auth/db/migration": "npm:better-auth@^1.7.3/db/migration",
       "better-auth/plugins": "npm:better-auth@^1.7.3/plugins",
       "nodemailer": "npm:nodemailer@7.0.5",

@@ -7,6 +7,7 @@ import {
   type Placement,
   resolve,
   type ResolvedManifest,
+  SignUp,
 } from '@khatm/spec'
 import {
   fromAdministration,
@@ -16,7 +17,7 @@ import {
   fromOAuthApplications,
 } from './derivations.ts'
 import type { CapabilityDefinition } from './capability-definition.ts'
-import { emailSmtp, emailWebhook } from './capabilities.ts'
+import { admitWebhook, emailSmtp, emailWebhook } from './capabilities.ts'
 import type { PluginDefinition } from './plugin-definition.ts'
 import {
   admin,
@@ -192,6 +193,7 @@ export class Registry {
         )
       }
     }
+    problems.push(...this.admissionProblems(manifest, fillers))
     if (
       manifest.auth.emailAndPassword?.requireVerification &&
       !fillers.has('mail')
@@ -203,12 +205,47 @@ export class Registry {
     return problems
   }
 
+  /**
+   * `admitted` and the `admission` slot go together. Without the slot nothing
+   * decides who is admitted. With it but not the mode, the operator would
+   * believe registration is gated while it is open, so that is refused too.
+   */
+  private admissionProblems(
+    manifest: Manifest,
+    fillers: ReadonlyMap<string, string>,
+  ): string[] {
+    const problems: string[] = []
+    const mode = SignUp.ModeOf(manifest.auth.signUp)
+    const admission = fillers.get('admission')
+
+    if (mode === 'admitted' && admission === undefined) {
+      problems.push(
+        'auth.signUp.mode: "admitted" needs a capability for the admission slot; add admit.webhook to auth.hooks',
+      )
+    }
+    if (mode === 'admitted' && !manifest.auth.plugins.some(isEmailOtp)) {
+      problems.push(
+        'auth.signUp.mode: "admitted" registers people by a code sent to their email, which proves they own it; add the email-otp plugin',
+      )
+    }
+    if (mode !== 'admitted' && admission !== undefined) {
+      problems.push(
+        `auth.hooks: "${admission}" decides who is admitted, but auth.signUp.mode is "${mode}", so nothing asks it; set the mode to "admitted" or remove it`,
+      )
+    }
+    return problems
+  }
+
   private installedPlugins(resolved: ResolvedManifest): string[] {
     const derived = Object.keys(resolved.derived)
       .filter((path) => path.startsWith('plugins.'))
       .map((path) => path.slice('plugins.'.length))
     return [...resolved.auth.plugins.map((plugin) => plugin.kind), ...derived]
   }
+}
+
+function isEmailOtp(plugin: { kind: string }): boolean {
+  return plugin.kind === 'email-otp'
 }
 
 export class UnresolvableManifestError extends Error {
@@ -232,6 +269,6 @@ export function defaultRegistry(): Registry {
       fromAdministration,
       fromOAuthApplications,
     ],
-    [emailSmtp, emailWebhook],
+    [emailSmtp, emailWebhook, admitWebhook],
   )
 }

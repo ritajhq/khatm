@@ -4,7 +4,7 @@ import type { z } from 'zod'
  * What a capability fills. A slot is a callback Better Auth would otherwise
  * take as code; at most one capability fills each.
  */
-export type CapabilitySlot = 'mail'
+export type CapabilitySlot = 'mail' | 'admission'
 
 /**
  * What the registry knows about one capability: the name an operator writes

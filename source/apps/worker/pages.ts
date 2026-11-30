@@ -54,7 +54,7 @@ export async function loadPages(
         headers: { location: '/login' },
       })
     }
-    if (pathname === SIGN_UP && options.config.signUp === 'closed') {
+    if (pathname === SIGN_UP && options.config.signUp !== 'open') {
       return new Response(null, {
         status: 302,
         headers: { location: `/login${new URL(request.url).search}` },

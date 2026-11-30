@@ -402,17 +402,25 @@ Deno.test({
       await italian.page.goto(`${origin}/login`)
       await italian.page.getByRole('button', { name: 'Inviami un codice' })
         .click()
+      // The address that was just sent a code is held to the cooldown, and
+      // the page says so; another address is not.
       await italian.page.getByLabel('Email', { exact: true })
         .fill('ada@example.com')
+      await italian.page.getByRole('button', { name: 'Invia il codice' })
+        .click()
+      await italian.page.getByText('Too many tries').waitFor()
+      await italian.page.getByLabel('Email', { exact: true })
+        .fill('grace@example.com')
       await italian.page.getByRole('button', { name: 'Invia il codice' })
         .click()
       await italian.page.getByLabel('Code', { exact: true }).waitFor()
       assertEquals((await mail.next(1)).locale, 'it-IT')
       await italian.context.close()
 
-      // The browser logs the wrong code's refusal, the one 400 asked for above.
+      // The browser logs the two refusals asked for above: the wrong code, and the second ask.
       assertEquals(problems, [
         'Failed to load resource: the server responded with a status of 400 (Bad Request)',
+        'Failed to load resource: the server responded with a status of 429 (Too Many Requests)',
       ])
     } finally {
       await browser.close()

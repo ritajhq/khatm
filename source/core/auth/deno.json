@@ -6,6 +6,7 @@
     "@better-auth/core/context": "npm:@better-auth/core@^1.7.3/context",
     "better-auth": "npm:better-auth@^1.7.3",
     "better-auth/db/migration": "npm:better-auth@^1.7.3/db/migration",
+    "better-auth/api": "npm:better-auth@^1.7.3/api",
     "better-auth/plugins": "npm:better-auth@^1.7.3/plugins",
     "nodemailer": "npm:nodemailer@7.0.5",
     "pg": "npm:pg@^8.13.1",

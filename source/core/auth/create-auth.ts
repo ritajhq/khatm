@@ -3,6 +3,7 @@ import type { PlacedManifest } from '@khatm/spec'
 import { Capabilities } from './capabilities.ts'
 import { openDatabase } from './database.ts'
 import { MailSlot } from './mail-slot.ts'
+import { SendCooldown } from './send-cooldown.ts'
 import {
   buildPlugin,
   EMAIL_OTP_UNUSED_PATHS,
@@ -10,6 +11,9 @@ import {
 } from './plugins.ts'
 import { processSecrets, resolveSecret, type SecretSource } from './secrets.ts'
 import { SignUpGate } from './sign-up-gate.ts'
+
+/** How long before the same address may be sent another sign-in code. The hosted page waits as long before offering one. */
+const CODE_COOLDOWN_SECONDS = 30
 
 export type Auth = ReturnType<typeof betterAuth<BetterAuthOptions>>
 
@@ -30,7 +34,7 @@ export function createAuth(
   options: { quiet?: boolean } = {},
 ): CreatedAuth {
   const spec = resolved.auth
-  const { mailer } = new Capabilities(spec.hooks, source)
+  const { mailer, admission } = new Capabilities(spec.hooks, source)
   const mail = mailer === undefined ? undefined : new MailSlot(mailer, {
     service: resolved.branding.name,
     requireVerification: spec.emailAndPassword?.requireVerification ?? false,
@@ -47,7 +51,7 @@ export function createAuth(
       value: resolveSecret(secret.value, source),
     }))
 
-  const signUp = new SignUpGate(spec.signUp)
+  const signUp = new SignUpGate(spec.signUp, admission)
 
   const socialProviders = Object.fromEntries(
     Object.entries(spec.socialProviders).map(([id, credentials]) => [
@@ -121,6 +125,9 @@ export function createAuth(
       ...derivedPlugins.map((plugin) =>
         buildPlugin(plugin.kind, plugin.options, context)
       ),
+      ...(usesEmailOtp
+        ? [new SendCooldown(CODE_COOLDOWN_SECONDS).plugin()]
+        : []),
     ],
     advanced: crossSubDomainCookies === undefined && cookiePrefix === undefined
       ? undefined

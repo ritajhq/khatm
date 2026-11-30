@@ -44,3 +44,18 @@ export const emailSmtp: CapabilityDefinition = {
     { message: 'user and password go together' },
   ),
 }
+
+/**
+ * Who may register, decided by a service the consumer runs. khatm posts the
+ * email, signed like `email.webhook`, and registers the person only if the
+ * service answers `{ "admitted": true }`. Anything else, including no answer,
+ * is no.
+ */
+export const admitWebhook: CapabilityDefinition = {
+  name: 'admit.webhook',
+  slot: 'admission',
+  params: z.object({
+    url: supplied(z.url()),
+    secret: SecretRef,
+  }).strict(),
+}

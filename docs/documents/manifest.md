@@ -187,14 +187,14 @@ Who may create an account:
 "signUp": { "mode": "closed" }
 ```
 
-| Mode     | What happens                                                              |
-| -------- | ------------------------------------------------------------------------- |
-| `open`   | Anyone can register, as Better Auth does by default. This is the default. |
-| `closed` | Nobody registers themselves. Accounts come from the operator (see below). |
+| Mode       | What happens                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------- |
+| `open`     | Anyone can register, as Better Auth does by default. This is the default.                                     |
+| `closed`   | Nobody registers themselves. Accounts come from the operator (see below).                                     |
+| `admitted` | A person registers by entering a code sent to their email, and only if a service of yours admits the address. |
 
 Leave `signUp` out and the instance is open, exactly as it was before the field
-existed. Any other mode is rejected; `open` and `closed` are the only ones this
-version has.
+existed. Any other mode is rejected.
 
 What `closed` does:
 
@@ -213,6 +213,38 @@ Accounts in a closed instance come from the operator, who is the only one
 allowed to create them: the `bootstrap` block (on first boot), `khatm users
 create <email> --name <name>` (add `--password-stdin` to give a password), or
 the console's Users screen. All three go through Better Auth's admin plugin.
+
+**`admitted`** is for a service whose customers exist before their accounts do
+(a booking made them), where anyone on the internet must not be able to
+register an address and claim the record behind it. It is `closed`, with one way
+in: **the code sign-in**. A password or a social account doesn't prove the
+person owns the address, so those can't register anyone; entering a code that
+was emailed to the address does. `admitted` therefore needs two things in the
+manifest, and `plan` refuses it without them:
+
+- the `email-otp` plugin, and so a `mail` capability;
+- an `admit.webhook` capability (see `hooks`) for the `admission` slot.
+
+The reverse is refused too: an `admit.webhook` with any other mode would look
+like gated registration while it is open.
+
+For an address that has no account, khatm asks the admission service twice:
+before sending a code, so it never mails codes to strangers, and where the user
+is created, as defence in depth for any path that slips past. An address that
+already has an account is never asked about, so people can still sign in when
+the service is down. If it is down, or answers anything but yes, nobody new is
+admitted.
+
+A person who is refused sees nothing different. Asking for a code answers
+exactly as it does for an admitted address, and nothing is sent. khatm also
+sends one code per address per thirty seconds, counted for every address
+whether or not it can sign in, so asking for codes can't flood an inbox and a
+refusal on that account doesn't tell which addresses are known. The second ask
+within that time gets a 429. The hosted page waits as long before it offers to
+send another.
+
+A person registered this way has a verified email. The hosted `/signup` page
+and its link are gone, as with `closed`; the sign-in page is the way in.
 
 Changing the mode is a **restart**: the new worker starts with sign-up open or
 closed, and no account or session is touched. Closing sign-up does not remove
@@ -422,6 +454,7 @@ slot is filled at most once:
 | --------------- | ------ | ------------------------------------------------------------------------------------ |
 | `email.smtp`    | `mail` | khatm writes the email and hands it to an SMTP server                                |
 | `email.webhook` | `mail` | khatm posts a signed request to a service of yours, which writes and sends the email |
+| `admit.webhook` | `admission` | khatm asks a service of yours whether an address may register (`signUp.mode: "admitted"`) |
 
 An unknown name, parameters that don't fit, two capabilities for one slot, and a
 feature that needs a slot nothing fills (`requireVerification` with no `mail`
@@ -481,6 +514,21 @@ follows no redirect and doesn't retry.
 
 The link is a credential: **the receiver must not log it.** khatm never logs
 it either, and neither failure nor success shows it in an error.
+
+**`admit.webhook`**
+
+| Parameter | Meaning                                       |
+| --------- | --------------------------------------------- |
+| `url`     | Where to post (value or reference)            |
+| `secret`  | Reference. The key the request is signed with |
+
+khatm `POST`s `{ "email": "ada@example.com" }`, signed exactly as
+`email.webhook` is (same headers, same five-minute window), and admits the
+address only on a 2xx answer of `{ "admitted": true }`. Any other status, any
+other body, no answer in five seconds, a redirect or a refused connection is
+no: it fails closed. Check the signature before answering, and don't answer for
+a request without one. For InfinityDoc's patients the service answers yes when
+the address is a verified contact of a customer.
 
 **A send isn't awaited.** These emails only go out for an address that has an
 account, so waiting for the mail service would tell whoever asks which addresses

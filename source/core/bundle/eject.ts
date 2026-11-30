@@ -129,7 +129,10 @@ export function ejectAuth(
     .map((s) => `    { version: ${s.version}, value: ${secret(s.value)} },`)
     .join('\n')
   // Closed sign-up is more than a switch: see `SignUpGate` in `@khatm/auth`.
-  const closed = SignUp.ModeOf(auth.signUp) === 'closed'
+  // `admitted` has no plain equivalent, since the admission service is a
+  // capability, so it is ejected as `closed`: nobody registers, which is
+  // the safe side of it. Whoever ejected can open the way they need.
+  const closed = SignUp.ModeOf(auth.signUp) !== 'open'
   const social = Object.entries(auth.socialProviders).sort(([a], [b]) =>
     a.localeCompare(b)
   ).map(([id, c]) =>

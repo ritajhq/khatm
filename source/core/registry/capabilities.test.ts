@@ -27,10 +27,14 @@ function problemsOf(auth: Record<string, unknown>): string[] {
   ).problems
 }
 
-Deno.test('Registry: knows email.smtp and email.webhook, and both fill the mail slot', () => {
+Deno.test('Registry: knows what fills the mail slot and the admission slot', () => {
   assertEquals(
     registry.listCapabilities().map((c) => [c.name, c.slot]),
-    [['email.smtp', 'mail'], ['email.webhook', 'mail']],
+    [
+      ['admit.webhook', 'admission'],
+      ['email.smtp', 'mail'],
+      ['email.webhook', 'mail'],
+    ],
   )
 })
 
@@ -111,4 +115,54 @@ Deno.test('Registry: email-otp needs something that sends mail, and its options 
 Deno.test('Registry: email-otp adds no user field, so no claim comes from it', () => {
   assertEquals(registry.plugin('email-otp')?.userFields, [])
   assertEquals(registry.plugin('email-otp')?.authorable, true)
+})
+
+const ADMIT = {
+  name: 'admit.webhook',
+  params: {
+    url: { env: 'ADMIT_WEBHOOK_URL' },
+    secret: { env: 'ADMIT_WEBHOOK_SECRET' },
+  },
+}
+const ADMITTED = {
+  signUp: { mode: 'admitted' },
+  plugins: [{ kind: 'username' }, { kind: 'email-otp' }],
+  hooks: [SMTP, ADMIT],
+}
+
+Deno.test('Registry: admitted needs an admission capability and the code plugin, and resolves with both', () => {
+  registry.resolve(portal(ADMITTED))
+
+  assertEquals(
+    problemsOf({ ...ADMITTED, hooks: [SMTP] }).map((p) => p.split(':')[0]),
+    ['auth.signUp.mode'],
+  )
+  assertEquals(
+    problemsOf({ ...ADMITTED, plugins: [{ kind: 'username' }] }).map((p) =>
+      p.split(':')[0]
+    ),
+    ['auth.signUp.mode'],
+  )
+})
+
+Deno.test('Registry: an admission capability with any other mode is refused, because the operator would think registration is gated', () => {
+  for (const mode of [undefined, { mode: 'open' }, { mode: 'closed' }]) {
+    const problems = problemsOf({
+      ...ADMITTED,
+      ...(mode === undefined ? { signUp: undefined } : { signUp: mode }),
+    })
+    assertEquals(problems.length, 1)
+    assertEquals(problems[0].startsWith('auth.hooks: "admit.webhook"'), true)
+  }
+})
+
+Deno.test('Registry: admit.webhook takes a url and a secret, and nothing else', () => {
+  const problems = problemsOf({
+    ...ADMITTED,
+    hooks: [SMTP, {
+      name: 'admit.webhook',
+      params: { url: 'not a url', extra: 1 },
+    }],
+  }).map((p) => p.split(':')[0])
+  assertEquals(problems.length >= 2, true)
 })

@@ -25,7 +25,7 @@ Deno.test('parseManifest: sign-up is open unless the manifest says otherwise, an
   const empty = manifest({ auth: { signUp: {} } })
   assertEquals(empty.auth.signUp, { mode: 'open' })
 
-  for (const mode of ['open', 'closed'] as const) {
+  for (const mode of ['open', 'closed', 'admitted'] as const) {
     const parsed = manifest({ auth: { signUp: { mode } } })
     assertEquals(SignUp.ModeOf(parsed.auth.signUp), mode)
   }
@@ -33,9 +33,9 @@ Deno.test('parseManifest: sign-up is open unless the manifest says otherwise, an
 
 Deno.test('parseManifest: a sign-up mode this version does not have is refused, and says which ones it has', () => {
   assertEquals(
-    problemsOf(authored({ auth: { signUp: { mode: 'admitted' } } })),
+    problemsOf(authored({ auth: { signUp: { mode: 'invite-only' } } })),
     [
-      'auth.signUp.mode: Unknown sign-up mode "admitted": this version of khatm supports "open" and "closed"',
+      'auth.signUp.mode: Unknown sign-up mode "invite-only": this version of khatm supports "open", "closed" and "admitted"',
     ],
   )
   assertMatch(

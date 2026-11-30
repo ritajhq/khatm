@@ -273,6 +273,27 @@ Deno.test('eject: a code sign-in is ejected as plain Better Auth that stores cod
   }
 })
 
+Deno.test('ejectAuth: admitted is ejected as closed, since the admission service has no plain equivalent and nobody registering is the safe side', () => {
+  const resolved = defaultRegistry().resolve(parseManifest(authored({
+    signUp: { mode: 'admitted' },
+    plugins: [{ kind: 'username' }, { kind: 'email-otp' }],
+    hooks: [
+      {
+        name: 'email.smtp',
+        params: { host: 'mail.internal', from: 'hi@example.com' },
+      },
+      {
+        name: 'admit.webhook',
+        params: { url: 'http://admit.internal/admit', secret: { env: 'S' } },
+      },
+    ],
+  })))
+  const code = ejectAuth(resolved, { revision: 'r1', manifest: 'm1' })
+  assertStringIncludes(code, 'disableSignUp: true')
+  assertStringIncludes(code, 'databaseHooks')
+  assertStringIncludes(code, '"disableSignUp":true')
+})
+
 Deno.test('ejectAuth: sign-up is left alone unless the manifest closes it', () => {
   const open = ejectAuth(resolve(authored()), {
     revision: 'r1',

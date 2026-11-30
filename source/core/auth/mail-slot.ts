@@ -1,5 +1,4 @@
 import type { BetterAuthOptions } from 'better-auth'
-import type { EmailOTPOptions } from 'better-auth/plugins'
 import type { Mail, Mailer, MailKind } from './mail.ts'
 
 /** How long the links in these emails work: Better Auth's own default for both. */
@@ -8,7 +7,6 @@ const LINK_EXPIRES_IN_SECONDS = 60 * 60
 type EmailAndPassword = NonNullable<BetterAuthOptions['emailAndPassword']>
 type EmailVerification = NonNullable<BetterAuthOptions['emailVerification']>
 type Sender = { user: { email: string }; url: string }
-type SignInCodeSender = EmailOTPOptions['sendVerificationOTP']
 
 export interface MailSlotOptions {
   /** The service's name from the branding. */
@@ -42,15 +40,26 @@ export class MailSlot {
   }
 
   /**
-   * What `email-otp` calls to send a code. It only ever signs people in:
-   * the plugin's other uses are turned off, and a code asked for in order to
-   * verify an address or reset a password is dropped without a mail.
+   * Sends a sign-in code. Never rejects: a refusal goes to `onFailure`, so the
+   * caller can run it in the background without a failure going unhandled.
    */
-  signInCode(expiresInSeconds: number): SignInCodeSender {
-    return ({ email, otp, type }, context) => {
-      if (type !== 'sign-in') return Promise.resolve()
-      return this.dispatchCode(email, otp, expiresInSeconds, context?.request)
+  async sendCode(
+    email: string,
+    code: string,
+    expiresInSeconds: number,
+    request: Request | undefined,
+  ): Promise<void> {
+    const mail: Mail = {
+      kind: 'sign-in-code',
+      to: email,
+      code,
+      expiresInSeconds,
+      locale: MailSlot.localeOf(request),
+      service: this.options.service,
     }
+    await this.mailer.send(mail).catch((error) =>
+      this.options.onFailure(mail.kind, error)
+    )
   }
 
   emailAndPassword(options: EmailAndPassword): EmailAndPassword {
@@ -76,26 +85,6 @@ export class MailSlot {
       service: this.options.service,
     }
     this.mailer.send(mail).catch((error) => this.options.onFailure(kind, error))
-    return Promise.resolve()
-  }
-
-  private dispatchCode(
-    email: string,
-    code: string,
-    expiresInSeconds: number,
-    request: Request | undefined,
-  ): Promise<void> {
-    const mail: Mail = {
-      kind: 'sign-in-code',
-      to: email,
-      code,
-      expiresInSeconds,
-      locale: MailSlot.localeOf(request),
-      service: this.options.service,
-    }
-    this.mailer.send(mail).catch((error) =>
-      this.options.onFailure(mail.kind, error)
-    )
     return Promise.resolve()
   }
 

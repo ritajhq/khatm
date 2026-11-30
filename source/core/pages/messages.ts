@@ -22,7 +22,7 @@ export const DEFAULT_MESSAGES = {
   'signIn.code.submit': 'Sign in',
   'signIn.code.verifying': 'Checking…',
   'signIn.code.failed': 'That code did not work. It may have expired.',
-  'signIn.code.tooMany': 'Too many tries. Wait a minute and try again.',
+  'signIn.code.tooMany': 'Too many tries. Wait a moment and try again.',
   'signIn.code.resend': 'Send a new code',
   'signIn.code.change': 'Use a different email',
   'signUp.title': 'Create an account',

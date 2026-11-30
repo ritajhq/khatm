@@ -3,13 +3,14 @@ import { z } from 'zod'
 /**
  * Who may create an account. `open` is how Better Auth behaves on its own;
  * `closed` leaves account creation to the operator, through `bootstrap` and
- * the admin operations.
+ * the admin operations; `admitted` lets a person register by proving they own
+ * an email address that a service of the operator's says may register.
  */
-export const SignUpMode = z.enum(['open', 'closed'], {
+export const SignUpMode = z.enum(['open', 'closed', 'admitted'], {
   error: (issue) =>
     `Unknown sign-up mode ${
       JSON.stringify(issue.input)
-    }: this version of khatm supports "open" and "closed"`,
+    }: this version of khatm supports "open", "closed" and "admitted"`,
 })
 export type SignUpMode = z.infer<typeof SignUpMode>
 

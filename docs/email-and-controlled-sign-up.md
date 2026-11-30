@@ -2,11 +2,11 @@
 
 Design note · Nov 27, 2026 · draft
 
-**Status.** Build step 1 (`signUp` with `open` and `closed`, and the doctor
-warning), step 2 (the capability registry with `email.webhook` and
-`email.smtp`) and step 3 (`email-otp` and the hosted code screen) are
-implemented; see the *As built* notes under each, and the build order.
-Everything else is still design.
+**Status.** Build steps 1 to 4 are implemented: `signUp` with `open`, `closed`
+and `admitted`; the capability registry with `email.webhook`, `email.smtp` and
+`admit.webhook`; `email-otp` and the hosted code screen. See the *As built*
+notes under each, and the build order. `sessionPolicy` and what is under *Later*
+are still design.
 
 ## Purpose
 
@@ -146,9 +146,9 @@ the second implementation of the same slot; nothing else changes.
   capabilities for one slot, and `requireVerification` with no `mail` capability
   are `UnresolvableManifestError`s. The worker still refuses a name it has no
   code for (`UnknownCapabilityError`), in case a registry is ahead of a worker.
-- **Not built:** the `admission` slot, the doctor errors beyond what resolution
-  gives (a `mail` capability that nothing uses is not flagged), `Accept-Language`
-  as the only source of `locale`, and hosted screens for password reset.
+- **Not built:** the doctor errors beyond what resolution gives (a `mail`
+  capability that nothing uses is not flagged), `Accept-Language` as the only
+  source of `locale`, and hosted screens for password reset.
 
 ### 2. Sign-up control
 
@@ -164,10 +164,9 @@ A new `auth.signUp`:
 | `closed` | Nobody registers themselves. Users come from `bootstrap` or the admin operations. Maps to `disableSignUp: true` on `emailAndPassword`, every social provider, `email-otp` and `magic-link`, and a refusal where users are created (below); the hosted `/signup` redirects to `/login` and the sign-in page has no sign-up link. |
 | `admitted` | An unknown email may register only if the **`admission` slot** says so. |
 
-**Built (step 1): `open` and `closed`.** `admitted` is not in the schema yet:
-the manifest parser refuses it with `Unknown sign-up mode "admitted": this
-version of khatm supports "open" and "closed"`. `auth.signUp` is optional and
-absent means `open`, applied where it is read and not by a schema default, so a
+**Built (step 1): `open` and `closed`; step 4 added `admitted`.** `auth.signUp`
+is optional and absent means `open`, applied where it is read and not by a
+schema default, so a
 manifest that never mentions it keeps the digest it had. A change is `restart`.
 What was found while building it, against Better Auth 1.7.6:
 
@@ -219,6 +218,46 @@ Required properties, each a test:
 
 Each admission decision that creates a user is one audit entry, actor
 `admission`, like every other data-plane write.
+
+**As built** (step 4). What differs from the text above:
+
+- **`admitted` is `closed` with one way in, the code sign-in.** A password or a
+  social account registers someone without proving they own the address, which
+  is the whole attack (register an address before its owner and claim their
+  record). So password and social sign-up are switched off exactly as in
+  `closed`, and `email-otp` is the only path that creates a user. The registry
+  refuses `admitted` without the `email-otp` plugin and without an `admission`
+  capability, and refuses an `admission` capability under any other mode, since
+  an operator who forgot the mode would believe registration is gated.
+- **Both places are enforced**, as designed. Before sending: for an address with
+  no account, the sender asks admission and mails nothing if it is refused. At
+  creation: `databaseHooks.user.create.before` admits a user created by
+  `/sign-in/email-otp` only if admission says yes, and keeps its two exemptions.
+  A test makes a code for a refused address with the server-only
+  `createVerificationOTP`, as if it had slipped past, and creation refuses it.
+- **An address with an account is never asked about**, so a consumer that is
+  down stops new registrations and nothing else.
+- **The check runs after the response.** `email-otp` awaits `sendVerificationOTP`
+  unless Better Auth is given a background handler, so asking admission inside it
+  would make an unknown address take longer than a known one. The sender answers
+  at once and does the asking and the sending behind it.
+- **The cooldown is khatm's own, in front of Better Auth.** Better Auth makes a
+  new code for every request, so a refused or throttled mail would leave the
+  person with a code that no longer works. Found while building this: **Better
+  Auth's rate limiter is on only when `NODE_ENV` is `production`**, and keys on
+  the client's IP, which behind khatm's proxy needs `advanced.ipAddress`
+  configured. khatm sets neither, so for now `plugin.rateLimit` does nothing
+  unless the worker runs with `NODE_ENV=production`. The cooldown is thirty
+  seconds, per address, counted for every address whether or not it can sign in,
+  in memory and per worker. The `rateLimit` option is kept for when the limiter
+  is on.
+- **Audit entries are not built.** The worker has no audit log; the orchestrator
+  does, and an admission decision happens in the worker. It needs a channel back
+  (the worker's stdout, or a call to the orchestrator) and is left for a
+  separate step.
+- **Eject** writes `admitted` as `closed`: the admission service is a
+  capability with no plain equivalent, and nobody registering is the safe side.
+- **A hosted `/signup`** is gone for `admitted`, as for `closed`.
 
 ### 3. The `email-otp` plugin
 
@@ -387,7 +426,8 @@ fixes its open `/signup` today.
    *As built* under Capabilities.
 3. **`email-otp`** plugin and the hosted code screen. **Done**; see *As built*
    under *The `email-otp` plugin*.
-4. **`admitted`** with `admit.webhook`, once 2 and 3 work.
+4. **`admitted`** with `admit.webhook`, once 2 and 3 work. **Done**; see *As
+   built* under *Sign-up control*.
 5. **`sessionPolicy`.**
 
 Later: `magic-link`, `email.smtp`, `passkey` (adds `@better-auth/passkey`),
@@ -402,9 +442,8 @@ Later: `magic-link`, `email.smtp`, `passkey` (adds `@better-auth/passkey`),
 2. **Locale.** `Accept-Language` of the request, or a locale chosen on the
    sign-in page and passed through? The consumer's customers may prefer a
    language that differs from their browser's.
-3. **Admission as a slot or as a user-creation hook?** A slot reads better in
-   the manifest. A general "before user create" hook would also cover other
-   policies. This note takes the slot; revisit if a second use appears.
+3. ~~**Admission as a slot or as a user-creation hook?**~~ A slot, as built.
+   Revisit if a second use appears.
 4. **`authTime`.** How idhn guards map a claim from `get-session`'s session
    object, as opposed to the user object, needs checking before it is promised.
 5. **Phone-only customers.** A customer may have no email. The `phone-number`

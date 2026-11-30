@@ -9,7 +9,7 @@ export type {
   CapabilityDefinition,
   CapabilitySlot,
 } from './capability-definition.ts'
-export { emailSmtp, emailWebhook } from './capabilities.ts'
+export { admitWebhook, emailSmtp, emailWebhook } from './capabilities.ts'
 export type { PluginDefinition } from './plugin-definition.ts'
 export {
   admin,

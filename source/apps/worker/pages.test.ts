@@ -60,8 +60,14 @@ Deno.test('pages: sign-in, sign-up and error render the same document with theme
   }
 })
 
-Deno.test('pages: a closed instance has no sign-up page, and sends /signup to sign-in with its return_to', async () => {
-  const t = await serve({}, { ...config, signUp: 'closed' })
+Deno.test('pages: an instance that is not open has no sign-up page, and sends /signup to sign-in with its return_to', async () => {
+  for (const signUp of ['closed', 'admitted'] as const) {
+    await noSignUpPage(signUp)
+  }
+})
+
+async function noSignUpPage(signUp: 'closed' | 'admitted') {
+  const t = await serve({}, { ...config, signUp })
   try {
     const returnTo = encodeURIComponent('https://app.example.com/users')
     const redirect = await t.call(`/signup?return_to=${returnTo}`)
@@ -80,7 +86,7 @@ Deno.test('pages: a closed instance has no sign-up page, and sends /signup to si
   } finally {
     t.cleanup()
   }
-})
+}
 
 Deno.test('pages: nothing in the config or name can break out of its tag', async () => {
   const t = await serve()

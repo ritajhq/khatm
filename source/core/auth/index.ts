@@ -1,5 +1,6 @@
 export { type Auth, createAuth, type CreatedAuth } from './create-auth.ts'
 export { UnknownCapabilityError } from './capabilities.ts'
+export { Admission, WebhookAdmission } from './admission.ts'
 export { type Mail, Mailer, type MailKind, MailNotSentError } from './mail.ts'
 export { MailText } from './mail-text.ts'
 export { SmtpMailer } from './smtp-mailer.ts'

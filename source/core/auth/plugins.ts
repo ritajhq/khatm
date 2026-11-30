@@ -9,6 +9,7 @@ import {
 import { oauthProvider } from '@better-auth/oauth-provider'
 import { ClientSecretHash } from './client-secret.ts'
 import type { MailSlot } from './mail-slot.ts'
+import { SignInCodes } from './sign-in-codes.ts'
 import type { SignUpGate } from './sign-up-gate.ts'
 
 /** What a plugin that needs more than its options is given: the capabilities and the sign-up rule. */
@@ -63,7 +64,8 @@ const FACTORIES: Readonly<Record<string, Factory>> = {
         | undefined,
       // A stolen database must not hold codes that still work.
       storeOTP: 'hashed',
-      sendVerificationOTP: context.mail.signInCode(expiresIn),
+      sendVerificationOTP: new SignInCodes(context.mail, context.signUp)
+        .sender(expiresIn),
     }
     return emailOTP(context.signUp.emailOtp(emailOtpOptions))
   },
