@@ -25,8 +25,23 @@
       }
     },
     "emailAndPassword": {
-      "enabled": true
+      "enabled": true,
+      "requireVerification": true
     },
+    "hooks": [
+      {
+        "name": "email.smtp",
+        "params": {
+          "host": {
+            "env": "SMTP_HOST"
+          },
+          "port": {
+            "env": "SMTP_PORT"
+          },
+          "from": "Khatm demo <demo@khatm.lvh.me>"
+        }
+      }
+    ],
     "applications": [
       {
         "kind": "first-party",

@@ -53,6 +53,9 @@ deploy:
         AUTH_SECRET: demo-secret-do-not-use-outside-the-demo-0123456789
         # The partner app's OAuth client secret; the partner holds the same.
         PARTNER_CLIENT_SECRET: demo-partner-secret-do-not-use-outside-the-demo
+        # Where khatm hands its emails (the manifest's `email.smtp`): Mailpit.
+        SMTP_HOST: mailpit
+        SMTP_PORT: '1025'
       development:
         # The orchestrator holds its bundle in memory and spawns workers
         # from theirs, so a synced build only takes effect after a restart;
@@ -137,6 +140,16 @@ deploy:
             path: /app
 
   networking:
+    # Takes every email the demo sends and keeps it, so none leaves the machine.
+    # Read them at https://mail.khatm.lvh.me.
+    mailpit:
+      type: container
+      image: axllent/mailpit:v1.27.0
+      replicas: 1
+      ports:
+        smtp: 1025
+        http: 8025
+
     gateway:
       type: gateway
       routes:
@@ -160,3 +173,8 @@ deploy:
           target:
             service: partner
             port: ${compute.partner.http}
+        - host: mail.khatm.lvh.me
+          path: /*
+          target:
+            service: mailpit
+            port: ${compute.mailpit.http}
