@@ -8,13 +8,24 @@ import {
   CardTitle,
 } from '../components/ui/index.ts'
 import { type FormEvent, useState } from 'react'
-import { offersSignUp, safeReturnTo } from '@khatm/pages'
+import { type MessageId, offersSignUp, safeReturnTo } from '@khatm/pages'
 import { authClient, continueAfterSignIn } from '../lib/auth-client.ts'
 import { usePage } from '../lib/context.tsx'
 import { Layout } from '../components/layout.tsx'
 import { Field } from '../components/field.tsx'
 import { SocialButtons } from '../components/social-buttons.tsx'
 import { SignInCode } from './sign-in-code.tsx'
+import { SignInLink } from './sign-in-link.tsx'
+
+/** The ways in the page can offer besides a social provider. */
+type Method = 'password' | 'code' | 'link'
+
+/** What a button that switches to each says, by message id. */
+const SWITCH_TO: Record<Method, MessageId> = {
+  password: 'signIn.code.usePassword',
+  code: 'signIn.code.use',
+  link: 'signIn.link.use',
+}
 
 export function SignIn() {
   const { config, t } = usePage()
@@ -25,11 +36,14 @@ export function SignIn() {
   )
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
-  // With no password to fall back on, the code is the only way in.
-  const [byCode, setByCode] = useState(
-    config.emailOtp && !config.emailAndPassword.enabled,
-  )
-  const password = config.emailAndPassword.enabled && !byCode
+  const methods: Method[] = [
+    ...(config.emailAndPassword.enabled ? ['password' as const] : []),
+    ...(config.emailOtp ? ['code' as const] : []),
+    ...(config.magicLink ? ['link' as const] : []),
+  ]
+  // The first it offers is the one shown; the others are a click away.
+  const [method, setMethod] = useState<Method | undefined>(methods[0])
+  const password = method === 'password'
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -90,31 +104,28 @@ export function SignIn() {
               <Button data-khatm-part='submit' type='submit' disabled={busy}>
                 {busy ? t('signIn.submitting') : t('signIn.submit')}
               </Button>
-              {config.emailOtp && (
-                <p data-khatm-part='switch' className='text-center text-sm'>
-                  <button
-                    type='button'
-                    className='underline underline-offset-4'
-                    onClick={() =>
-                      setByCode(true)}
-                  >
-                    {t('signIn.code.use')}
-                  </button>
-                </p>
-              )}
             </form>
           )}
-          {config.emailOtp && byCode && (
-            <SignInCode
-              returnTo={returnTo}
-              onBack={config.emailAndPassword.enabled
-                ? () => setByCode(false)
-                : undefined}
-            />
-          )}
+          {method === 'code' && <SignInCode returnTo={returnTo} />}
+          {method === 'link' && <SignInLink returnTo={returnTo} />}
+          {methods.filter((other) => other !== method).map((other) => (
+            <p
+              key={other}
+              data-khatm-part='switch'
+              className='text-center text-sm'
+            >
+              <button
+                type='button'
+                className='underline underline-offset-4'
+                onClick={() => setMethod(other)}
+              >
+                {t(SWITCH_TO[other])}
+              </button>
+            </p>
+          ))}
           {config.socialProviders.length > 0 && (
             <>
-              {(config.emailAndPassword.enabled || config.emailOtp) && (
+              {methods.length > 0 && (
                 <p className='text-center text-sm text-muted-foreground'>
                   {t('signIn.social')}
                 </p>

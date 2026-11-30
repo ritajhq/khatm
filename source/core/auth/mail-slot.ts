@@ -62,6 +62,26 @@ export class MailSlot {
     )
   }
 
+  /** Sends a sign-in link, the way `sendCode` sends a code: it never rejects. */
+  async sendLink(
+    email: string,
+    url: string,
+    expiresInSeconds: number,
+    request: Request | undefined,
+  ): Promise<void> {
+    const mail: Mail = {
+      kind: 'sign-in-link',
+      to: email,
+      url,
+      expiresInSeconds,
+      locale: MailSlot.localeOf(request),
+      service: this.options.service,
+    }
+    await this.mailer.send(mail).catch((error) =>
+      this.options.onFailure(mail.kind, error)
+    )
+  }
+
   emailAndPassword(options: EmailAndPassword): EmailAndPassword {
     return {
       ...options,

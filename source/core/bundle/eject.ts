@@ -25,14 +25,18 @@ function placeable(value: unknown): string {
 }
 
 /** The name Better Auth exports a plugin under, where it isn't the registry's kind. */
-const EXPORTS: Readonly<Record<string, string>> = { 'email-otp': 'emailOTP' }
+const EXPORTS: Readonly<Record<string, string>> = {
+  'email-otp': 'emailOTP',
+  'magic-link': 'magicLink',
+  'two-factor': 'twoFactor',
+}
 
 function exportOf(kind: string): string {
   return EXPORTS[kind] ?? kind
 }
 
 /**
- * A plugin as code. `email-otp` is more than its options: khatm stores its
+ * A plugin as code. `email-otp` and `magic-link` are more than their options: khatm stores its
  * codes hashed, takes sign-up from `signUp`, and sends through a capability,
  * which an ejected file doesn't have. The sender is left to the person who
  * ejected, and refuses until they write it.
@@ -58,8 +62,25 @@ function pluginCall(
       },
     })`
   }
+  if (plugin.kind === 'magic-link') {
+    const { expiresInSeconds, ...rest } = plugin.options
+    return `magicLink(${
+      literal({
+        ...rest,
+        ...(expiresInSeconds === undefined
+          ? {}
+          : { expiresIn: expiresInSeconds }),
+        storeToken: 'hashed',
+        ...(closed ? { disableSignUp: true } : {}),
+      }).slice(0, -1)
+    },
+      sendMagicLink: async () => {
+        throw new Error('Send the sign-in link by email here: khatm did this through its mail capability')
+      },
+    })`
+  }
   const { options } = plugin
-  return `${plugin.kind}(${
+  return `${exportOf(plugin.kind)}(${
     Object.keys(options).length === 0 ? '' : literal(options)
   })`
 }

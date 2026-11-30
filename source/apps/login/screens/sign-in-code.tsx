@@ -15,9 +15,7 @@ type Step = { name: 'email' } | { name: 'code'; email: string }
  * sent to it. The first step answers the same for an address that can't sign
  * in here, so it never says whether one can.
  */
-export function SignInCode(
-  { returnTo, onBack }: { returnTo: string; onBack?: () => void },
-) {
+export function SignInCode({ returnTo }: { returnTo: string }) {
   const { t } = usePage()
   const [step, setStep] = useState<Step>({ name: 'email' })
   const [failed, setFailed] = useState<string | undefined>()
@@ -144,17 +142,6 @@ export function SignInCode(
             </button>
           </p>
         </form>
-      )}
-      {onBack && (
-        <p data-khatm-part='switch' className='text-center text-sm'>
-          <button
-            type='button'
-            className='underline underline-offset-4'
-            onClick={onBack}
-          >
-            {t('signIn.code.usePassword')}
-          </button>
-        </p>
       )}
     </>
   )

@@ -4,12 +4,16 @@ import {
   emailOTP,
   type EmailOTPOptions,
   jwt,
+  magicLink,
+  type MagicLinkOptions,
+  twoFactor,
   username,
 } from 'better-auth/plugins'
 import { oauthProvider } from '@better-auth/oauth-provider'
 import { ClientSecretHash } from './client-secret.ts'
 import type { MailSlot } from './mail-slot.ts'
 import { SignInCodes } from './sign-in-codes.ts'
+import { SignInLinks } from './sign-in-links.ts'
 import type { SignUpGate } from './sign-up-gate.ts'
 
 /** What a plugin that needs more than its options is given: the capabilities and the sign-up rule. */
@@ -17,6 +21,8 @@ export interface PluginContext {
   /** Where mail goes, when a capability fills the `mail` slot. */
   readonly mail?: MailSlot
   readonly signUp: SignUpGate
+  /** The service's name from the branding, for what shows it (an authenticator app lists accounts by it). */
+  readonly service?: string
 }
 
 type Factory = (
@@ -24,8 +30,9 @@ type Factory = (
   context: PluginContext,
 ) => BetterAuthPlugin
 
-/** How long an emailed code works unless the manifest says. Better Auth's own default. */
+/** How long an emailed code or link works unless the manifest says. Better Auth's own default. */
 const EMAIL_OTP_EXPIRES_IN_SECONDS = 300
+const MAGIC_LINK_EXPIRES_IN_SECONDS = 300
 
 /**
  * What `email-otp` would also serve: verifying an address by code, resetting a
@@ -69,6 +76,31 @@ const FACTORIES: Readonly<Record<string, Factory>> = {
     }
     return emailOTP(context.signUp.emailOtp(emailOtpOptions))
   },
+  'magic-link': (options, context) => {
+    if (context.mail === undefined) throw new PluginNeedsMailError('magic-link')
+    const expiresIn = Number(
+      options.expiresInSeconds ?? MAGIC_LINK_EXPIRES_IN_SECONDS,
+    )
+    const magicLinkOptions: MagicLinkOptions = {
+      expiresIn,
+      rateLimit: options.rateLimit as
+        | { window: number; max: number }
+        | undefined,
+      // A stolen database must not hold links that still work.
+      storeToken: 'hashed',
+      sendMagicLink: new SignInLinks(context.mail, context.signUp)
+        .sender(expiresIn),
+    }
+    return magicLink(context.signUp.magicLink(magicLinkOptions))
+  },
+  'two-factor': (options, context) =>
+    twoFactor({
+      issuer: (options.issuer as string | undefined) ?? context.service ??
+        'khatm',
+      // A second factor that can be skipped by someone with no password is not one.
+      allowPasswordless: false,
+      skipVerificationOnEnable: false,
+    }),
   admin: (options) => admin(options),
   jwt: (options) => jwt(options),
   'oauth-provider': (options) =>

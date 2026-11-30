@@ -431,3 +431,119 @@ Deno.test({
     }
   },
 })
+
+Deno.test({
+  name:
+    'hosted pages: sign in with an emailed link, the password form a click away, in a real browser',
+  ignore: !available,
+  fn: async () => {
+    const dir = Deno.makeTempDirSync()
+    const port = freePort()
+    const origin = `http://localhost:${port}`
+    const mail = new FakeMailService()
+    const values: Record<string, string> = {
+      AUTH_SECRET: 'browser-test-secret-with-plenty-of-entropy-01',
+      DATABASE: `${dir}/auth.db`,
+      MAIL_WEBHOOK_URL: mail.url,
+      MAIL_WEBHOOK_SECRET: SHARED,
+    }
+    const resolved = defaultRegistry().resolve(parseManifest({
+      auth: {
+        baseURL: origin,
+        secrets: [{ version: 1, value: { env: 'AUTH_SECRET' } }],
+        database: { dialect: 'sqlite', url: { env: 'DATABASE' } },
+        emailAndPassword: { enabled: true },
+        plugins: [{ kind: 'magic-link' }],
+        hooks: [{
+          name: 'email.webhook',
+          params: {
+            url: { env: 'MAIL_WEBHOOK_URL' },
+            secret: { env: 'MAIL_WEBHOOK_SECRET' },
+          },
+        }],
+        applications: [{
+          kind: 'first-party',
+          id: 'dashboard',
+          origin: DASHBOARD,
+          landing: true,
+        }],
+        session: {
+          introspectionURL: `${origin}/api/auth/get-session`,
+          issuer: 'browser',
+          claims: ['email'],
+        },
+      },
+      branding: { name: 'Acme' },
+    }))
+    const runtime = await createRuntime({
+      store: `${dir}/orchestrator.db`,
+      artifactsDirectory: `${dir}/artifacts`,
+      workerEntry: WORKER,
+      workerConfig: WORKER_CONFIG,
+      workerEnv: values,
+      secrets: { env: (name) => values[name], readFile: Deno.readTextFileSync },
+      deployment: { health: { timeoutMs: 20_000, intervalMs: 100 } },
+    })
+    const server = runtime.proxy.serve({ port, hostname: '127.0.0.1' })
+    const browser = await chromium.launch({ executablePath: CHROMIUM })
+    try {
+      await runtime.deployment.apply(
+        await runtime.deployment.plan(resolved),
+        { author: 'browser-test' },
+      )
+      const context = await browser.newContext({ locale: 'en-US' })
+      await context.route(
+        /localhost:390\d/,
+        (route) => route.fulfill({ body: 'landed', contentType: 'text/plain' }),
+      )
+      const page = await context.newPage()
+      const problems: string[] = []
+      page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
+      page.on('pageerror', (e) => problems.push(String(e)))
+
+      // The password form is first; the link is a click away, and the way back too.
+      await page.goto(`${origin}/login`)
+      await page.getByRole('button', {
+        name: 'Email me a sign-in link instead',
+      })
+        .click()
+      await page.getByLabel('Email', { exact: true }).fill('ada@example.com')
+      await page.getByRole('button', { name: 'Email me a link' }).click()
+      await page.getByText('a link is on its way').waitFor()
+
+      const sent = await mail.next()
+      assertEquals([sent.kind, sent.to], ['sign-in-link', 'ada@example.com'])
+      assertEquals(sent.code, undefined)
+
+      // Following the link signs the person in and sends them on to the app. The browser's own
+      // request is used so the redirect can be read, not followed: nothing listens at the app.
+      const followed = await context.request.get(sent.url!, { maxRedirects: 0 })
+      assertEquals(followed.status(), 302)
+      assertEquals(followed.headers()['location'].startsWith(DASHBOARD), true)
+      const session = await (await context.request.get(
+        `${origin}/api/auth/get-session`,
+      )).json()
+      assertEquals(session.user.email, 'ada@example.com')
+      assertEquals(session.user.emailVerified, true)
+
+      // And the page comes back to the password form, with the way to the link and back.
+      await page.goto(`${origin}/login`)
+      await page.getByLabel('Password', { exact: true }).waitFor()
+      await page.getByRole('button', {
+        name: 'Email me a sign-in link instead',
+      })
+        .click()
+      await page.getByRole('button', { name: 'Use a password instead' }).click()
+      await page.getByLabel('Password', { exact: true }).waitFor()
+
+      assertEquals(problems, [])
+      await context.close()
+    } finally {
+      await browser.close()
+      await server.shutdown()
+      await runtime.close()
+      await mail.close()
+      Deno.removeSync(dir, { recursive: true })
+    }
+  },
+})

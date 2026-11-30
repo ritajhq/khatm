@@ -236,3 +236,19 @@ Deno.test('messages: every code sign-in message has a default, and branding can 
     'Inviami un codice',
   )
 })
+
+Deno.test('pageConfig: the link plugin turns on link sign-in, and is a sign-in method on its own', () => {
+  const smtp = {
+    name: 'email.smtp',
+    params: { host: 'mail.internal', from: 'hi@example.com' },
+  }
+  const byLink = pageConfig(resolved({
+    emailAndPassword: { enabled: false },
+    plugins: [{ kind: 'magic-link' }],
+    hooks: [smtp],
+  }))
+  assertEquals([byLink.magicLink, byLink.emailOtp], [true, false])
+  assertEquals(hasSignInMethod(byLink), true)
+
+  assertEquals(pageConfig(resolved()).magicLink, false)
+})

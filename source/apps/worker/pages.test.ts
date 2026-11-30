@@ -9,6 +9,7 @@ const config: PageConfig = {
   signUp: 'open',
   username: false,
   emailOtp: false,
+  magicLink: false,
   socialProviders: [],
   returnOrigins: ['https://app.example.com'],
   landing: 'https://app.example.com',

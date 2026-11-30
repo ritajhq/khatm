@@ -299,6 +299,8 @@ Better Auth plugins by registry `kind`, with their options:
 | ---------- | ---------------------------------------------------------------------- | ----------------------------- |
 | `username` | `minUsernameLength`, `maxUsernameLength` (positive integers, optional) | `username`, `displayUsername` |
 | `email-otp` | `otpLength`, `expiresInSeconds`, `allowedAttempts`, `rateLimit` (see below) | none                          |
+| `magic-link` | `expiresInSeconds`, `rateLimit` (see below)                           | none                          |
+| `two-factor` | `issuer` (see below)                                                   | `twoFactorEnabled`            |
 
 Each kind can appear only once. An unknown kind, or options that don't match its
 schema, is rejected.
@@ -340,6 +342,43 @@ can go back to change the address. The words are the `signIn.code.*` messages,
 which `branding.messages` overrides per locale like any other. With
 `pages: headless`, an app uses Better Auth's client (`emailOtp.sendVerificationOtp`
 with `type: "sign-in"`, then `signIn.emailOtp`).
+
+**`magic-link`** signs people in with a link emailed to them. It needs a `mail` capability, like `email-otp`, and it
+behaves the same way where it matters:
+
+| Option             | Default       | Meaning                                       |
+| ------------------ | ------------- | --------------------------------------------- |
+| `expiresInSeconds` | 300           | How long a link works, 60 to 3600             |
+| `rateLimit`        | Better Auth's | `{ "window": seconds, "max": requests }`      |
+
+The token is stored hashed, a link works once, and a person who signs in by link has a verified email. Who may register
+comes from `signUp`: with `closed`, links go only to addresses that already have an account, and any other address is
+answered exactly as a known one and sent nothing; with `admitted`, also to an address the admission service admits, and
+following the link registers the person. An address is sent one link (or code) per thirty seconds.
+
+The mail carries `kind: "sign-in-link"` and the `url`, and no `code`. **The receiver of an `email.webhook` must not log
+the url**: it signs the person in. A link is a plain GET, and some mail programs open links to check them before the
+person does, which spends the link; if that happens to your people, use `email-otp`, whose code can't be opened
+by a scanner. The hosted sign-in page offers it, with a link to switch between it, the password and the code, whichever
+are on. The words are the `signIn.link.*` messages.
+
+**`two-factor`** asks for a code from the person's authenticator app (or a backup code) after their password.
+
+| Option   | Meaning                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------- |
+| `issuer` | The name the authenticator app lists the account under. Left out: `branding.name`, else `khatm` |
+
+A person turns it on themselves, with their password (a stolen session can't), and confirms with a first code; from then
+on signing in with a password alone gives no session, only a `twoFactorRedirect` that the second step completes. It adds
+the `twoFactorEnabled` field, which can be a claim, and its tables, so adding it is a **migration**.
+
+It has two limits, and `plan` refuses what breaks them:
+
+- **It only guards sign-in by password or username.** `email-otp` and `magic-link` sign a person in without asking for
+  the second factor, so it can't be installed beside them: it would look like protection and be none.
+- **It needs `branding.pages: "headless"`.** The hosted pages don't ask for the second step yet, so a person who turned
+  it on couldn't finish signing in on them. Your own apps call Better Auth's client (`signIn.email`, then
+  `twoFactor.verifyTotp`).
 
 You don't declare `admin`. khatm always installs it, because user administration
 (ban, set role, revoke sessions) runs through it. Writing it by hand is an
@@ -519,7 +558,7 @@ khatm `POST`s `application/json`:
 }
 ```
 
-`kind` is `verify-email` or `reset-password`. `locale` is the first language the
+`kind` is `verify-email`, `reset-password`, `sign-in-code` or `sign-in-link`. `locale` is the first language the
 person's browser asked for, and is left out when it asked for none. `service` is
 `branding.name`. `id` is new for every send, so the receiver can deduplicate.
 

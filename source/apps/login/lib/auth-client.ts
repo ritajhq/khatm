@@ -1,5 +1,9 @@
 import { createAuthClient } from 'better-auth/client'
-import { emailOTPClient, usernameClient } from 'better-auth/client/plugins'
+import {
+  emailOTPClient,
+  magicLinkClient,
+  usernameClient,
+} from 'better-auth/client/plugins'
 import { oauthProviderClient } from '@better-auth/oauth-provider/client'
 
 /**
@@ -10,7 +14,12 @@ import { oauthProviderClient } from '@better-auth/oauth-provider/client'
  */
 export const authClient = createAuthClient({
   baseURL: globalThis.location?.origin,
-  plugins: [usernameClient(), emailOTPClient(), oauthProviderClient()],
+  plugins: [
+    usernameClient(),
+    emailOTPClient(),
+    magicLinkClient(),
+    oauthProviderClient(),
+  ],
 })
 
 /**

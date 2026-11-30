@@ -1,13 +1,15 @@
 import { APIError, createAuthMiddleware } from 'better-auth/api'
 import type { BetterAuthPlugin } from 'better-auth'
 
+/** What asks for a code or a link to be sent. A code's request names its purpose, and only signing in counts. */
 const SEND_CODE_PATH = '/email-otp/send-verification-otp'
+const SEND_LINK_PATH = '/sign-in/magic-link'
 /** More addresses than this in one cooldown and the oldest are forgotten early. */
 const MOST_ADDRESSES_REMEMBERED = 100_000
 
 /**
- * One code per address per cooldown, so asking for codes can't be used to
- * flood an inbox. It counts every request for an address, whether or not that
+ * One code or link per address per cooldown, so asking for them can't be used
+ * to flood an inbox. It counts every request for an address, whether or not that
  * address can sign in here, so a refusal doesn't tell which can. It sits in
  * front of Better Auth because Better Auth makes a new code for every request,
  * which would silently kill the one already in the person's inbox.
@@ -39,18 +41,20 @@ export class SendCooldown {
       id: 'khatm-code-cooldown',
       hooks: {
         before: [{
-          matcher: (context) => context.path === SEND_CODE_PATH,
+          matcher: (context) =>
+            context.path === SEND_CODE_PATH || context.path === SEND_LINK_PATH,
           handler: createAuthMiddleware((context) => {
             const body = context.body as { email?: unknown; type?: unknown }
-            if (body?.type !== 'sign-in' || typeof body.email !== 'string') {
+            const asksToSignIn = context.path === SEND_LINK_PATH ||
+              body?.type === 'sign-in'
+            if (!asksToSignIn || typeof body?.email !== 'string') {
               return Promise.resolve()
             }
             if (this.allow(body.email.trim().toLowerCase())) {
               return Promise.resolve()
             }
             throw new APIError('TOO_MANY_REQUESTS', {
-              message:
-                'A code was sent a moment ago. Wait before asking again.',
+              message: 'One was sent a moment ago. Wait before asking again.',
               code: 'CODE_COOLDOWN',
             })
           }),

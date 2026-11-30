@@ -24,8 +24,10 @@ import {
   CORE_USER_FIELDS,
   emailOtp,
   jwt,
+  magicLink,
   OAUTH_SCOPES,
   oauthProvider,
+  twoFactor,
   username,
 } from './plugins.ts'
 
@@ -185,6 +187,7 @@ export class Registry {
       fillers.set(definition.slot, hook.name)
     }
 
+    problems.push(...this.pluginProblems(manifest))
     for (const [index, plugin] of manifest.auth.plugins.entries()) {
       for (const slot of this.plugins.get(plugin.kind)?.requires ?? []) {
         if (fillers.has(slot)) continue
@@ -201,6 +204,30 @@ export class Registry {
       problems.push(
         'auth.emailAndPassword.requireVerification: Verifying emails takes a capability that sends mail; add one to auth.hooks, such as email.smtp or email.webhook',
       )
+    }
+    return problems
+  }
+
+  /** What a plugin can't be installed beside, and where it can't be installed at all. */
+  private pluginProblems(manifest: Manifest): string[] {
+    const problems: string[] = []
+    const kinds = new Set(manifest.auth.plugins.map((plugin) => plugin.kind))
+    for (const [index, plugin] of manifest.auth.plugins.entries()) {
+      const definition = this.plugins.get(plugin.kind)
+      for (const excluded of definition?.excludes ?? []) {
+        if (!kinds.has(excluded.kind)) continue
+        problems.push(
+          `auth.plugins.${index}: "${plugin.kind}" can't be installed beside "${excluded.kind}": ${excluded.because}`,
+        )
+      }
+      if (
+        definition?.headlessBecause !== undefined &&
+        manifest.branding.pages !== 'headless'
+      ) {
+        problems.push(
+          `auth.plugins.${index}: "${plugin.kind}" needs branding.pages "headless": ${definition.headlessBecause}`,
+        )
+      }
     }
     return problems
   }
@@ -261,7 +288,7 @@ export class UnresolvableManifestError extends Error {
 /** The first registry: portal's plugins and the derivations they need. */
 export function defaultRegistry(): Registry {
   return new Registry(
-    [username, emailOtp, admin, jwt, oauthProvider],
+    [username, emailOtp, magicLink, twoFactor, admin, jwt, oauthProvider],
     [
       fromApplications,
       fromCookieDomain,

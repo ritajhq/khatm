@@ -96,3 +96,52 @@ export const emailOtp: PluginDefinition = {
   authorable: true,
   requires: ['mail'],
 }
+
+/**
+ * Better Auth's `magic-link` plugin: sign in with a link emailed to the person. Like `email-otp`, what would weaken it
+ * isn't authorable: the token is stored hashed and who may register comes from `auth.signUp`. The link is a GET, so a
+ * mail program that opens links to check them (some do) spends it before the person can: a code doesn't have that problem.
+ */
+export const magicLink: PluginDefinition = {
+  kind: 'magic-link',
+  options: z.object({
+    /** How long a link works. */
+    expiresInSeconds: z.number().int().min(60).max(3600).optional(),
+    rateLimit: z.object({
+      window: z.number().int().positive(),
+      max: z.number().int().positive(),
+    }).strict().optional(),
+  }).strict(),
+  userFields: [],
+  authorable: true,
+  requires: ['mail'],
+}
+
+/**
+ * Better Auth's `two-factor` plugin: after a password, a code from the person's authenticator app (or a backup code).
+ * It only guards sign-in by password (and by username): `email-otp` and `magic-link` sign a person in without asking for it,
+ * so it can't be installed beside them. The hosted pages don't ask for the second step yet, so it is for instances
+ * whose own apps own the pages (`pages: "headless"`), which call Better Auth's client (`twoFactor.verifyTotp`).
+ */
+export const twoFactor: PluginDefinition = {
+  kind: 'two-factor',
+  options: z.object({
+    /** The name an authenticator app shows for the account. Left out: the service's name from the branding. */
+    issuer: z.string().min(1).max(60).optional(),
+  }).strict(),
+  userFields: ['twoFactorEnabled'],
+  authorable: true,
+  excludes: [
+    {
+      kind: 'email-otp',
+      because:
+        'signing in by code skips the second factor, so it would protect nothing',
+    },
+    {
+      kind: 'magic-link',
+      because:
+        'signing in by link skips the second factor, so it would protect nothing',
+    },
+  ],
+  headlessBecause: 'the hosted pages do not ask for the second step',
+}

@@ -4,8 +4,8 @@ import type { Admission } from './admission.ts'
 
 /** The admin plugin's endpoint: how an operator creates a user, as khatm's service user. */
 const OPERATOR_CREATES_USER = '/admin/create-user'
-/** Where `email-otp` creates a user, once the code is entered. */
-const CODE_CREATES_USER = '/sign-in/email-otp'
+/** Where a user is created once the person has shown they own the address: a code entered, or a link followed. */
+const PROVES_THE_ADDRESS = ['/sign-in/email-otp', '/magic-link/verify']
 
 type EmailAndPassword = NonNullable<BetterAuthOptions['emailAndPassword']>
 type SocialProvider = { clientId: string; clientSecret: string }
@@ -57,8 +57,14 @@ export class SignUpGate {
     return { ...options, disableSignUp: true }
   }
 
+  /** `magic-link` creates a user for a link nobody asked a user for, unless it is told not to. */
+  magicLink<T extends { disableSignUp?: boolean }>(options: T): T {
+    if (this.mode !== 'closed') return options
+    return { ...options, disableSignUp: true }
+  }
+
   /**
-   * Whether a sign-in code may go to this address: always where sign-up is
+   * Whether a sign-in code or link may go to this address: always where sign-up is
    * open, only to a person who has an account where it is closed, and also to
    * an address the admission service admits where it is `admitted`.
    */
@@ -77,7 +83,8 @@ export class SignUpGate {
             if (!context) return
             if (context.path === OPERATOR_CREATES_USER) return
             if (
-              this.mode === 'admitted' && context.path === CODE_CREATES_USER &&
+              this.mode === 'admitted' &&
+              PROVES_THE_ADDRESS.includes(context.path ?? '') &&
               await this.admission?.admits(user.email)
             ) return
             throw context.error('FORBIDDEN', {

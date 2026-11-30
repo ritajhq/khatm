@@ -19,4 +19,11 @@ export interface PluginDefinition {
   readonly authorable: boolean
   /** Slots that must be filled for the plugin to work, such as `mail` for one that emails codes. */
   readonly requires?: readonly CapabilitySlot[]
+  /** Plugins it can't be installed beside, each with why: usually because they would let a person around it. */
+  readonly excludes?: readonly {
+    readonly kind: string
+    readonly because: string
+  }[]
+  /** Set when it only works where the instance's own apps own the pages: the reason the hosted pages can't serve it. */
+  readonly headlessBecause?: string
 }

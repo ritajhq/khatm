@@ -16,8 +16,10 @@ export {
   CORE_USER_FIELDS,
   emailOtp,
   jwt,
+  magicLink,
   OAUTH_SCOPES,
   oauthProvider,
+  twoFactor,
   username,
 } from './plugins.ts'
 export {

@@ -23,6 +23,12 @@ const WORDING: Readonly<Record<MailKind, Wording>> = {
         service ? ` for ${service}` : ''
       }:`,
   },
+  'sign-in-link': {
+    subject: (service) =>
+      service ? `Your ${service} sign-in link` : 'Your sign-in link',
+    lead: (service) =>
+      `Follow this link to sign in${service ? ` to ${service}` : ''}:`,
+  },
   'sign-in-code': {
     subject: (service) =>
       service ? `Your ${service} sign-in code` : 'Your sign-in code',

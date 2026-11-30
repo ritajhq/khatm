@@ -166,3 +166,57 @@ Deno.test('Registry: admit.webhook takes a url and a secret, and nothing else', 
   }).map((p) => p.split(':')[0])
   assertEquals(problems.length >= 2, true)
 })
+
+Deno.test('Registry: magic-link needs something that sends mail, and its options are checked', () => {
+  const link = (options: Record<string, unknown> = {}) => ({
+    plugins: [{ kind: 'username' }, { kind: 'magic-link', options }],
+  })
+  assertEquals(
+    problemsOf(link()),
+    [
+      'auth.plugins.1: "magic-link" needs a capability for the mail slot; add one to auth.hooks, such as email.smtp or email.webhook',
+    ],
+  )
+  registry.resolve(
+    portal({ ...link({ expiresInSeconds: 600 }), hooks: [SMTP] }),
+  )
+  assertEquals(
+    problemsOf({
+      ...link({ expiresInSeconds: 5, storeToken: 'plain' }),
+      hooks: [SMTP],
+    }).length,
+    2,
+  )
+})
+
+Deno.test('Registry: two-factor is for apps that own their pages, and cannot sit beside a sign-in that skips it', () => {
+  const twoFactor = { plugins: [{ kind: 'username' }, { kind: 'two-factor' }] }
+  const headless = (auth: Record<string, unknown>) =>
+    registry.resolve({
+      ...portal(auth),
+      branding: { ...portal().branding, pages: 'headless' },
+    })
+
+  assertEquals(
+    problemsOf(twoFactor).map((p) => p.split(':')[0]),
+    ['auth.plugins.1'],
+  )
+  assertEquals(
+    problemsOf(twoFactor)[0].includes('needs branding.pages "headless"'),
+    true,
+  )
+  headless(twoFactor)
+
+  const beside = (kind: string) => () =>
+    headless({
+      plugins: [{ kind: 'username' }, { kind: 'two-factor' }, { kind }],
+      hooks: [SMTP],
+    })
+  for (const kind of ['email-otp', 'magic-link']) {
+    const error = assertThrows(beside(kind), UnresolvableManifestError)
+    assertEquals(
+      error.problems.some((p) => p.includes(`beside "${kind}"`)),
+      true,
+    )
+  }
+})

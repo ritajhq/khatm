@@ -273,6 +273,60 @@ Deno.test('eject: a code sign-in is ejected as plain Better Auth that stores cod
   }
 })
 
+Deno.test('eject: a link sign-in is ejected as plain Better Auth that stores tokens hashed, keeps sign-up closed and refuses to send until the sender is written, and two-factor is ejected as itself', async () => {
+  const resolved = resolve(authored({
+    signUp: { mode: 'closed' },
+    hooks: [{
+      name: 'email.smtp',
+      params: { host: 'mail.internal', from: 'hi@example.com' },
+    }],
+    plugins: [
+      { kind: 'username' },
+      { kind: 'magic-link', options: { expiresInSeconds: 600 } },
+    ],
+  }))
+  const dir = Deno.makeTempDirSync({ dir: import.meta.dirname })
+  const env = {
+    AUTH_SECRET_1: 'secret-one-with-plenty-of-entropy-00000001',
+    AUTH_SECRET_2: 'secret-two-with-plenty-of-entropy-00000002',
+    DATABASE: `${dir}/db.sqlite`,
+  }
+  for (const [name, value] of Object.entries(env)) Deno.env.set(name, value)
+  try {
+    Deno.writeTextFileSync(
+      `${dir}/auth.ts`,
+      ejectAuth(resolved, { revision: 'r1', manifest: 'm1' }),
+    )
+    const { auth: ejected } = await import(`${dir}/auth.ts`)
+    const plugin = ejected.options.plugins.find((p: { id: string }) =>
+      p.id === 'magic-link'
+    )
+    assertEquals(plugin.options.storeToken, 'hashed')
+    assertEquals(plugin.options.disableSignUp, true)
+    assertEquals(plugin.options.expiresIn, 600)
+    await assertRejects(() => plugin.options.sendMagicLink())
+  } finally {
+    for (const name of Object.keys(env)) Deno.env.delete(name)
+    Deno.removeSync(dir, { recursive: true })
+  }
+
+  const withSecondFactor = ejectAuth(
+    defaultRegistry().resolve({
+      ...parseManifest(
+        authored({
+          plugins: [{ kind: 'username' }, {
+            kind: 'two-factor',
+            options: { issuer: 'Clinic' },
+          }],
+        }),
+      ),
+      branding: { ...parseManifest(authored()).branding, pages: 'headless' },
+    }),
+    { revision: 'r1', manifest: 'm1' },
+  )
+  assertStringIncludes(withSecondFactor, 'twoFactor({"issuer":"Clinic"})')
+})
+
 Deno.test('ejectAuth: admitted is ejected as closed, since the admission service has no plain equivalent and nobody registering is the safe side', () => {
   const resolved = defaultRegistry().resolve(parseManifest(authored({
     signUp: { mode: 'admitted' },

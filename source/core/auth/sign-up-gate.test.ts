@@ -242,3 +242,38 @@ Deno.test('sign-up gate: an open gate changes nothing about how Better Auth is b
   assertEquals(gate.databaseHooks(), undefined)
   assertEquals(new SignUpGate({ mode: 'open' }).databaseHooks(), undefined)
 })
+
+Deno.test('sign-up gate: an admitted instance creates a user by a followed link only for an address the service admits, and by nothing else', async () => {
+  const admits = new Set(['ada@example.com'])
+  const gate = new SignUpGate(
+    { mode: 'admitted' },
+    { admits: (email: string) => Promise.resolve(admits.has(email)) },
+  )
+  const before = gate.databaseHooks()!.user!.create!.before!
+  const error = (status: string, body: unknown) => ({ status, body })
+  const create = (email: string, path: string) =>
+    before({ email } as never, { path, error } as never)
+
+  await create('ada@example.com', '/magic-link/verify')
+  await create('ada@example.com', '/sign-in/email-otp')
+  for (
+    const [email, path] of [
+      ['stranger@example.com', '/magic-link/verify'],
+      ['stranger@example.com', '/sign-in/email-otp'],
+      ['ada@example.com', '/sign-in/social'],
+      ['ada@example.com', '/sign-up/email'],
+    ]
+  ) {
+    let refusal: unknown
+    try {
+      await create(email, path)
+    } catch (thrown) {
+      refusal = thrown
+    }
+    assertEquals(
+      (refusal as { status: string })?.status,
+      'FORBIDDEN',
+      `${email} by ${path}`,
+    )
+  }
+})

@@ -12,7 +12,7 @@ import {
 import { processSecrets, resolveSecret, type SecretSource } from './secrets.ts'
 import { SignUpGate } from './sign-up-gate.ts'
 
-/** How long before the same address may be sent another sign-in code. The hosted page waits as long before offering one. */
+/** How long before the same address may be sent another sign-in code or link. The hosted page waits as long before offering one. */
 const CODE_COOLDOWN_SECONDS = 30
 
 export type Auth = ReturnType<typeof betterAuth<BetterAuthOptions>>
@@ -82,10 +82,17 @@ export function createAuth(
   const usesEmailOtp = spec.plugins.some((plugin) =>
     plugin.kind === 'email-otp'
   )
+  const sendsSignInMail = spec.plugins.some((plugin) =>
+    plugin.kind === 'email-otp' || plugin.kind === 'magic-link'
+  )
   const disabledPaths = derivedPaths === undefined && !usesEmailOtp
     ? undefined
     : [...(derivedPaths ?? []), ...(usesEmailOtp ? EMAIL_OTP_UNUSED_PATHS : [])]
-  const context: PluginContext = { mail, signUp }
+  const context: PluginContext = {
+    mail,
+    signUp,
+    service: resolved.branding.name,
+  }
   const crossSubDomainCookies = resolved
     .derived['advanced.crossSubDomainCookies']?.value as
       | { enabled: boolean; domain: string }
@@ -125,7 +132,7 @@ export function createAuth(
       ...derivedPlugins.map((plugin) =>
         buildPlugin(plugin.kind, plugin.options, context)
       ),
-      ...(usesEmailOtp
+      ...(sendsSignInMail
         ? [new SendCooldown(CODE_COOLDOWN_SECONDS).plugin()]
         : []),
     ],

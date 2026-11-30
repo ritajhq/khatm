@@ -4,9 +4,9 @@ Design note · Nov 27, 2026 · draft
 
 **Status.** Build steps 1 to 5 are implemented: `signUp` with `open`, `closed`
 and `admitted`; the capability registry with `email.webhook`, `email.smtp` and
-`admit.webhook`; `email-otp` and the hosted code screen; `sessionPolicy`. See the
-*As built* notes under each, and the build order. What is under *Later* is still
-design.
+`admit.webhook`; `email-otp` and the hosted code screen; `sessionPolicy`. Of what
+was under *Later*, `magic-link` and `two-factor` are in too. See the *As built*
+notes under each, and the build order.
 
 ## Purpose
 
@@ -439,9 +439,24 @@ fixes its open `/signup` today.
    built* under *Sign-up control*.
 5. **`sessionPolicy`.** **Done**; see *As built* under *Session policy*.
 
-Later: `magic-link`, `email.smtp`, `passkey` (adds `@better-auth/passkey`),
-`phone-number` with an `sms.*` capability for customers who have only a phone,
-`two-factor`, `authTime`.
+**Also built, from *Later*:** `magic-link` and `two-factor`.
+
+- `magic-link` is `email-otp`'s twin: `requires: mail`, a hashed token, `disableSignUp` from the gate, the same
+  admission checks (`admitted` allows a link to register, since following it proves the inbox, and the creation
+  hook admits `/magic-link/verify` as it does `/sign-in/email-otp`), and the same per-address cooldown. Better Auth
+  calls `sendMagicLink` for every request, with no user lookup, so the gate decides in the sender, after the response.
+  The mail kind is `sign-in-link`. The hosted page switches between password, code and link.
+- `two-factor` is TOTP and backup codes. Better Auth's hook for it only runs on `/sign-in/email`,
+  `/sign-in/username` and `/sign-in/phone-number`, so a code or link sign-in skips it: the registry refuses it
+  beside `email-otp` and `magic-link`. The hosted pages have no second step, so it is refused unless
+  `branding.pages` is `headless`. These are `PluginDefinition.excludes` and `headlessBecause`.
+- **Left out on purpose:** `anonymous` (creates users outside the sign-up gate), `phone-number` (needs an SMS
+  capability that doesn't exist), `passkey` (a separate package, and a page of its own), `bearer`, `multi-session`
+  and `organization` (they change what guards read from the session), and the rest, for lack of a use.
+
+Later: `passkey` (adds `@better-auth/passkey`), `phone-number` with an `sms.*`
+capability for customers who have only a phone, a second step for `two-factor`
+on the hosted pages, `authTime`.
 
 ## Open questions
 

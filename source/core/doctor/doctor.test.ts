@@ -180,3 +180,18 @@ Deno.test('configFindings: a code sign-in is a sign-in method, so nobody is told
     false,
   )
 })
+
+Deno.test('configFindings: a link sign-in is a sign-in method too', () => {
+  const findings = configOf(registry.resolve(portal({
+    emailAndPassword: { enabled: false },
+    plugins: [{ kind: 'username' }, { kind: 'magic-link' }],
+    hooks: [{
+      name: 'email.smtp',
+      params: { host: 'mail.internal', from: 'hi@ritaj.app' },
+    }],
+  })))
+  assertEquals(
+    findings.some((f) => f.check === 'sign-in' && f.severity === 'warn'),
+    false,
+  )
+})

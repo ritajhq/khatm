@@ -1,5 +1,9 @@
 /** What an email is for. The consumer's mail service and khatm's own templates both go by it. */
-export type MailKind = 'verify-email' | 'reset-password' | 'sign-in-code'
+export type MailKind =
+  | 'verify-email'
+  | 'reset-password'
+  | 'sign-in-code'
+  | 'sign-in-link'
 
 /** One email khatm needs sent: who, why, and the link to follow or code to enter. */
 export interface Mail {
