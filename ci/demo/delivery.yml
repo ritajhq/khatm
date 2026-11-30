@@ -111,7 +111,8 @@ deploy:
         PORT: '9100'
         INTROSPECTION_URL: http://khatm:4100/api/auth/get-session
         SIGN_OUT_URL: http://khatm:4100/api/auth/sign-out
-        LOGIN_URL: http://auth.khatm.lvh.me/login
+        LOGIN_URL: https://auth.khatm.lvh.me/login
+        PUBLIC_ORIGIN: https://service.khatm.lvh.me
       development:
         sync+restart:
           - app: demo/service
@@ -127,19 +128,18 @@ deploy:
         http: 9200
       env:
         PORT: '9200'
-        ISSUER: http://auth.khatm.lvh.me/api/auth
+        ISSUER: https://auth.khatm.lvh.me/api/auth
         TOKEN_URL: http://khatm:4100/api/auth/oauth2/token
         JWKS_URL: http://khatm:4100/api/auth/jwks
         USERINFO_URL: http://khatm:4100/api/auth/oauth2/userinfo
         CLIENT_ID: partner
         CLIENT_SECRET: demo-partner-secret-do-not-use-outside-the-demo
-        REDIRECT_URI: http://partner.lvh.me/callback
+        REDIRECT_URI: https://partner.lvh.me/callback
       development:
         sync+restart:
           - app: demo/partner
             path: /app
 
-  networking:
     # Takes every email the demo sends and keeps it, so none leaves the machine.
     # Read them at https://mail.khatm.lvh.me.
     mailpit:
@@ -150,8 +150,14 @@ deploy:
         smtp: 1025
         http: 8025
 
+  # The gateway publishes nothing: on a real host something of its own fronts it
+  # on the ingress network, and `ens develop` puts ens-local-proxy there, which
+  # answers on 80 and 443 for every stack at once.
+  networking:
     gateway:
       type: gateway
+      networks:
+        - ${external.ingress.name}
       routes:
         - host: auth.khatm.lvh.me
           path: /*
@@ -178,3 +184,7 @@ deploy:
           target:
             service: mailpit
             port: ${compute.mailpit.http}
+  external:
+    ingress:
+      type: network
+      name: ingress

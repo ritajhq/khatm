@@ -10,6 +10,11 @@ class Service {
     private readonly signOutURL: string,
     /** khatm's public sign-in page. */
     private readonly loginURL: string,
+    /**
+     * Where browsers reach this service. Behind the gateway the request
+     * arrives as plain http, so its own URL is not the address users see.
+     */
+    private readonly publicOrigin: string,
   ) {}
 
   async visit(request: Request): Promise<Response> {
@@ -20,7 +25,7 @@ class Service {
     if (pathname !== '/') return new Response('Not found', { status: 404 })
 
     const session = await this.introspect(request.headers.get('cookie'))
-    const page = session ? this.signedIn(session) : this.signedOut(request.url)
+    const page = session ? this.signedIn(session) : this.signedOut()
     return new Response(layout(page), {
       headers: { 'content-type': 'text/html; charset=utf-8' },
     })
@@ -41,7 +46,7 @@ class Service {
       method: 'POST',
       headers: {
         cookie,
-        origin: new URL(request.url).origin,
+        origin: this.publicOrigin,
         'content-type': 'application/json',
       },
       body: '{}',
@@ -70,9 +75,9 @@ class Service {
 <pre>${escape(JSON.stringify(session, null, 2))}</pre>`
   }
 
-  private signedOut(here: string): string {
+  private signedOut(): string {
     const login = new URL(this.loginURL)
-    login.searchParams.set('return_to', here)
+    login.searchParams.set('return_to', `${this.publicOrigin}/`)
     return `<p class="status out">Not signed in</p>
 <a class="button" href="${escape(login.href)}">Sign in</a>`
   }
@@ -109,11 +114,19 @@ if (import.meta.main) {
   const introspectionURL = Deno.env.get('INTROSPECTION_URL')
   const signOutURL = Deno.env.get('SIGN_OUT_URL')
   const loginURL = Deno.env.get('LOGIN_URL')
-  if (!introspectionURL || !signOutURL || !loginURL) {
-    console.error('INTROSPECTION_URL, SIGN_OUT_URL and LOGIN_URL must be set')
+  const publicOrigin = Deno.env.get('PUBLIC_ORIGIN')
+  if (!introspectionURL || !signOutURL || !loginURL || !publicOrigin) {
+    console.error(
+      'INTROSPECTION_URL, SIGN_OUT_URL, LOGIN_URL and PUBLIC_ORIGIN must be set',
+    )
     Deno.exit(1)
   }
-  const service = new Service(introspectionURL, signOutURL, loginURL)
+  const service = new Service(
+    introspectionURL,
+    signOutURL,
+    loginURL,
+    publicOrigin,
+  )
   Deno.serve(
     { port: Number(Deno.env.get('PORT') ?? '9100') },
     (request) => service.visit(request),

@@ -9,7 +9,7 @@
     ]
   },
   "auth": {
-    "baseURL": "http://auth.khatm.lvh.me",
+    "baseURL": "https://auth.khatm.lvh.me",
     "secrets": [
       {
         "version": 1,
@@ -51,18 +51,18 @@
       {
         "kind": "first-party",
         "id": "console",
-        "origin": "http://console.khatm.lvh.me"
+        "origin": "https://console.khatm.lvh.me"
       },
       {
         "kind": "first-party",
         "id": "service",
-        "origin": "http://service.khatm.lvh.me"
+        "origin": "https://service.khatm.lvh.me"
       },
       {
         "kind": "oauth",
         "id": "partner",
         "redirectUris": [
-          "http://partner.lvh.me/callback"
+          "https://partner.lvh.me/callback"
         ],
         "scopes": [
           "openid",

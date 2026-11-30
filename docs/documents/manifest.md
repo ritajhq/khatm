@@ -21,7 +21,7 @@ starting point:
     "users": [{ "email": "root@example.com", "name": "Root", "role": "admin" }]
   },
   "auth": {
-    "baseURL": "http://auth.khatm.lvh.me",
+    "baseURL": "https://auth.khatm.lvh.me",
     "secrets": [{ "version": 1, "value": { "env": "AUTH_SECRET" } }],
     "database": { "dialect": "sqlite", "url": { "env": "DATABASE" } },
     "emailAndPassword": { "enabled": true },
@@ -29,12 +29,12 @@ starting point:
       {
         "kind": "first-party",
         "id": "console",
-        "origin": "http://console.khatm.lvh.me"
+        "origin": "https://console.khatm.lvh.me"
       },
       {
         "kind": "first-party",
         "id": "service",
-        "origin": "http://service.khatm.lvh.me"
+        "origin": "https://service.khatm.lvh.me"
       }
     ],
     "session": {

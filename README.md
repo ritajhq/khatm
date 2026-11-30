@@ -30,6 +30,9 @@ ens deploy <name> <kit>       # bring up a workload from its delivery manifest
 ens develop <name>            # deploy the same manifest locally, watching for changes
 ```
 
+To run the demo locally, and for how its gateway fits in with `ens develop`, see
+[Running khatm locally](docs/documents/running-locally.md).
+
 ## Command reference
 
 | Command | Purpose |
