@@ -198,3 +198,21 @@ Deno.test('secretRefs: a capability parameter that is a reference is one, a plai
     { env: 'MAIL_WEBHOOK_SECRET' },
   ])
 })
+
+Deno.test('parseManifest: a session policy is optional, bounded, and cannot stay fresh longer than it lasts', () => {
+  assertEquals('sessionPolicy' in manifest().auth, false)
+  assertEquals(
+    manifest({ auth: { sessionPolicy: { expiresInSeconds: 3600 } } }).auth
+      .sessionPolicy,
+    { expiresInSeconds: 3600 },
+  )
+  const problems = (policy: unknown) =>
+    problemsOf(authored({ auth: { sessionPolicy: policy } }))
+  assertMatch(problems({ expiresInSeconds: 10 })[0], /expiresInSeconds/)
+  assertMatch(problems({ freshAgeSeconds: -1 })[0], /freshAgeSeconds/)
+  assertMatch(
+    problems({ expiresInSeconds: 600, freshAgeSeconds: 900 })[0],
+    /stay fresh longer/,
+  )
+  assertMatch(problems({ lifetime: 1 })[0], /^auth\.sessionPolicy/)
+})

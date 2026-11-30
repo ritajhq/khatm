@@ -57,6 +57,7 @@ export {
   VersionedSecret,
 } from './secret.ts'
 export { DEFAULT_COOKIE_PREFIX, SessionContract } from './session-contract.ts'
+export { SessionPolicySpec } from './session-policy.ts'
 export { SignUp, SignUpMode, SignUpSpec } from './sign-up.ts'
 export { SERVICE_USER } from './service-user.ts'
 export { EnvRef, isEnvRef, placeable, type Placed } from './env-ref.ts'

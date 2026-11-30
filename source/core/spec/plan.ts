@@ -329,6 +329,13 @@ function classify(
       }
       : { impact: 'restart', reason: 'Guards receive the new claims' }
   }
+  if (path === 'auth.sessionPolicy' || path.startsWith('auth.sessionPolicy.')) {
+    return {
+      impact: 'restart',
+      reason:
+        'The new worker starts with the new lifetime. It applies as sessions are created or renewed: those that exist keep the expiry they have until then, and none is cut short',
+    }
+  }
   if (path.startsWith('auth.session.')) {
     return {
       impact: 'destructive',

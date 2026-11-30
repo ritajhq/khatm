@@ -250,3 +250,15 @@ Deno.test('plan: adding or changing a capability is a restart', async () => {
     [{ path: 'auth.hooks[email.webhook].params.url', impact: 'restart' }],
   )
 })
+
+Deno.test('plan: a session policy change is a restart, not a logout', async () => {
+  const policy = (expiresInSeconds: number) => ({
+    auth: { sessionPolicy: { expiresInSeconds } },
+  })
+  assertEquals(await stepsBetween({}, policy(3600)), [
+    { path: 'auth.sessionPolicy', impact: 'restart' },
+  ])
+  assertEquals(await stepsBetween(policy(3600), policy(600)), [
+    { path: 'auth.sessionPolicy.expiresInSeconds', impact: 'restart' },
+  ])
+})

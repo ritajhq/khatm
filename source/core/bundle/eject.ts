@@ -185,6 +185,17 @@ export function ejectAuth(
   if (cookies) {
     lines.push(`advanced: { crossSubDomainCookies: ${placeable(cookies)} },`)
   }
+  if (auth.sessionPolicy !== undefined) {
+    const { expiresInSeconds, freshAgeSeconds } = auth.sessionPolicy
+    lines.push(`session: ${
+      literal({
+        ...(expiresInSeconds === undefined
+          ? {}
+          : { expiresIn: expiresInSeconds }),
+        ...(freshAgeSeconds === undefined ? {} : { freshAge: freshAgeSeconds }),
+      })
+    },`)
+  }
   if (auth.hooks.length > 0) {
     lines.push(
       `// khatm capabilities with no plain equivalent yet: ${

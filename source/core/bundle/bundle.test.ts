@@ -294,6 +294,21 @@ Deno.test('ejectAuth: admitted is ejected as closed, since the admission service
   assertStringIncludes(code, '"disableSignUp":true')
 })
 
+Deno.test("ejectAuth: a session policy is ejected as Better Auth's session options, and left out when there is none", () => {
+  const header = { revision: 'r1', manifest: 'm1' }
+  const withPolicy = ejectAuth(
+    resolve(authored({
+      sessionPolicy: { expiresInSeconds: 3600, freshAgeSeconds: 600 },
+    })),
+    header,
+  )
+  assertStringIncludes(withPolicy, 'session: {"expiresIn":3600,"freshAge":600}')
+  assertEquals(
+    ejectAuth(resolve(authored()), header).includes('session:'),
+    false,
+  )
+})
+
 Deno.test('ejectAuth: sign-up is left alone unless the manifest closes it', () => {
   const open = ejectAuth(resolve(authored()), {
     revision: 'r1',

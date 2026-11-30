@@ -251,6 +251,24 @@ closed, and no account or session is touched. Closing sign-up does not remove
 anyone who already registered. `khatm doctor` warns when an instance that has a
 way to register is open.
 
+### `sessionPolicy` (optional)
+
+How long a session lasts, per instance: a service holding health data wants
+short sessions, while its staff may want long ones.
+
+```json
+"sessionPolicy": { "expiresInSeconds": 28800, "freshAgeSeconds": 900 }
+```
+
+| Field              | Meaning                                                                                        |
+| ------------------ | ---------------------------------------------------------------------------------------------- |
+| `expiresInSeconds` | How long a session lasts without being used, 300 to a year. Better Auth renews it as it is used. Left out: seven days |
+| `freshAgeSeconds`  | How long after signing in a sensitive action doesn't ask for a new sign-in, 0 (off) to a year. Left out: a day |
+
+`freshAgeSeconds` can't be longer than `expiresInSeconds`. Guards don't read
+either, so it isn't part of the session contract. A change is a **restart**: it
+applies as sessions are created or renewed, and none that exists is cut short.
+
 ### `socialProviders` (optional)
 
 Sign-in providers by Better Auth's provider id (lowercase letters, digits and

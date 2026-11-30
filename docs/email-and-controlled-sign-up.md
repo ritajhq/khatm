@@ -2,11 +2,11 @@
 
 Design note · Nov 27, 2026 · draft
 
-**Status.** Build steps 1 to 4 are implemented: `signUp` with `open`, `closed`
+**Status.** Build steps 1 to 5 are implemented: `signUp` with `open`, `closed`
 and `admitted`; the capability registry with `email.webhook`, `email.smtp` and
-`admit.webhook`; `email-otp` and the hosted code screen. See the *As built*
-notes under each, and the build order. `sessionPolicy` and what is under *Later*
-are still design.
+`admit.webhook`; `email-otp` and the hosted code screen; `sessionPolicy`. See the
+*As built* notes under each, and the build order. What is under *Later* is still
+design.
 
 ## Purpose
 
@@ -329,6 +329,15 @@ Both optional; unset keeps Better Auth's defaults. It is not part of the
 session contract (guards don't read it), so a change is `restart`, not
 `destructive`.
 
+**As built** (step 5). As designed: `auth.sessionPolicy` is optional, an
+absent field changes nothing and keeps the digest, both fields are bounded
+(300 seconds to a year; 0 to a year, since 0 turns freshness off), and a
+freshness longer than the lifetime is refused. A change is `restart` with a
+reason that says what it does to sessions that exist: Better Auth applies a
+lifetime when a session is created or renewed, so shortening it cuts none short.
+Eject writes `session: { expiresIn, freshAge }`. A test reads a session's
+`expiresAt` with and without a policy.
+
 Freshness is not enough on its own: a guard can't see it. **Proposed, not
 designed here:** a claim `authTime` (the session's creation time) that idhn
 policies can compare with the clock to require a recent sign-in for sensitive
@@ -428,7 +437,7 @@ fixes its open `/signup` today.
    under *The `email-otp` plugin*.
 4. **`admitted`** with `admit.webhook`, once 2 and 3 work. **Done**; see *As
    built* under *Sign-up control*.
-5. **`sessionPolicy`.**
+5. **`sessionPolicy`.** **Done**; see *As built* under *Session policy*.
 
 Later: `magic-link`, `email.smtp`, `passkey` (adds `@better-auth/passkey`),
 `phone-number` with an `sms.*` capability for customers who have only a phone,

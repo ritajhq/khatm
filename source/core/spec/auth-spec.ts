@@ -6,6 +6,7 @@ import { isEnvRef, placeable } from './env-ref.ts'
 import { CapabilityRef, PluginSpecs } from './plugin.ts'
 import { SecretRef, Secrets } from './secret.ts'
 import { SessionContract } from './session-contract.ts'
+import { SessionPolicySpec } from './session-policy.ts'
 import { SignUpSpec } from './sign-up.ts'
 
 const ProviderId = z.string().regex(/^[a-z][a-z0-9-]*$/)
@@ -29,6 +30,8 @@ export const AuthSpec = z.object({
   hooks: z.array(CapabilityRef).default([]),
   applications: Applications.default([]),
   session: SessionContract,
+  /** How long sessions last. Left out, Better Auth's defaults. */
+  sessionPolicy: SessionPolicySpec.optional(),
 }).strict().superRefine((auth, ctx) => {
   const domain = auth.session.cookieDomain
   // What the environment supplies is checked once it has been read: placing

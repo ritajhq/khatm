@@ -129,6 +129,10 @@ export function createAuth(
         ? [new SendCooldown(CODE_COOLDOWN_SECONDS).plugin()]
         : []),
     ],
+    session: spec.sessionPolicy === undefined ? undefined : {
+      expiresIn: spec.sessionPolicy.expiresInSeconds,
+      freshAge: spec.sessionPolicy.freshAgeSeconds,
+    },
     advanced: crossSubDomainCookies === undefined && cookiePrefix === undefined
       ? undefined
       : { crossSubDomainCookies, cookiePrefix },

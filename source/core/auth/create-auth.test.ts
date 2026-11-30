@@ -188,3 +188,35 @@ Deno.test('createAuth: only the newest secret version verifies session cookies',
     db.cleanup()
   }
 })
+
+Deno.test('createAuth: a session policy sets how long a session lasts, and without one Better Auth keeps its week', async () => {
+  const lifetimes: number[] = []
+  for (const overrides of [{}, { sessionPolicy: { expiresInSeconds: 3600 } }]) {
+    const db = tempDatabase()
+    try {
+      const source = fakeSource(secretValues(db.path))
+      await runMigrations(resolvedSqlite(), source)
+      const { auth, close } = createAuth(resolvedSqlite(overrides), source, {
+        quiet: true,
+      })
+      try {
+        const cookie = await signUp(auth)
+        const response = await auth.handler(
+          new Request('http://localhost:4100/api/auth/get-session', {
+            headers: { cookie },
+          }),
+        )
+        const { session } = await response.json()
+        lifetimes.push(
+          Math.round((Date.parse(session.expiresAt) - Date.now()) / 1000),
+        )
+      } finally {
+        await close()
+      }
+    } finally {
+      db.cleanup()
+    }
+  }
+  assertEquals(Math.abs(lifetimes[0] - 7 * 24 * 3600) < 60, true)
+  assertEquals(Math.abs(lifetimes[1] - 3600) < 60, true)
+})
