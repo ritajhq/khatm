@@ -1,11 +1,7 @@
-import { assertEquals, assertThrows } from '@std/assert'
-import { defaultRegistry } from '@khatm/registry'
-import { placed } from '@khatm/registry/test-fixtures'
-import { parseManifest } from '@khatm/spec'
-import { createAuth, UnknownCapabilityError } from './create-auth.ts'
+import { assertEquals } from '@std/assert'
+import { createAuth } from './create-auth.ts'
 import { planMigrations, runMigrations } from './migrations.ts'
 import {
-  BASE_URL,
   fakeSource,
   resolvedSqlite,
   secretValues,
@@ -191,18 +187,4 @@ Deno.test('createAuth: only the newest secret version verifies session cookies',
   } finally {
     db.cleanup()
   }
-})
-
-Deno.test('createAuth: capability hooks are refused until the registry has them', () => {
-  const resolved = defaultRegistry().resolve(parseManifest({
-    auth: {
-      ...resolvedSqlite().auth,
-      hooks: [{ name: 'email.smtp' }],
-    },
-  }))
-  assertThrows(
-    () => createAuth(placed(resolved), fakeSource(secretValues('/tmp/x.db'))),
-    UnknownCapabilityError,
-  )
-  void BASE_URL
 })

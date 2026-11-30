@@ -372,14 +372,87 @@ About `claims`:
 ### `hooks` (optional)
 
 Named behaviors from a capability registry, standing in for the callbacks
-`betterAuth()` would otherwise take as code:
+`betterAuth()` would otherwise take as code. Each one fills a **slot**, and a
+slot is filled at most once:
 
 ```json
-"hooks": [{ "name": "some-capability", "params": {} }]
+"hooks": [{ "name": "email.smtp", "params": { "host": "mail.internal", "from": "Clinic <hi@clinic.example>" } }]
 ```
 
-No capabilities are registered yet, so any entry here fails when a worker
-starts. Leave it empty.
+| Capability      | Slot   | What it does                                                                         |
+| --------------- | ------ | ------------------------------------------------------------------------------------ |
+| `email.smtp`    | `mail` | khatm writes the email and hands it to an SMTP server                                |
+| `email.webhook` | `mail` | khatm posts a signed request to a service of yours, which writes and sends the email |
+
+An unknown name, parameters that don't fit, two capabilities for one slot, and a
+feature that needs a slot nothing fills (`requireVerification` with no `mail`
+capability) are all refused by `plan`, before anything is applied.
+
+Where a parameter below says _value or reference_, write the value, or
+`{ "env": "NAME" }` / `{ "file": "/path" }` to read it where the worker runs.
+A reference is read when the worker starts and fingerprinted like a secret:
+`plan` reports "value changed behind ref X" and `doctor` reports one that
+resolves to nothing. Adding, removing or changing a capability is a **restart**.
+
+**`email.smtp`**
+
+| Parameter  | Meaning                                                                     |
+| ---------- | --------------------------------------------------------------------------- |
+| `host`     | The SMTP server (value or reference)                                        |
+| `port`     | Left out: 587, or 465 with `secure` (value or reference)                    |
+| `secure`   | TLS from the first byte. Left out, the connection upgrades if the server can |
+| `user`     | Reference. Goes with `password`                                             |
+| `password` | Reference. Goes with `user`                                                 |
+| `from`     | The sender: an address, or `Name <address>`                                 |
+
+The emails are plain English for now: one for confirming an address, one for a
+password reset, each with the link and how long it works.
+
+**`email.webhook`**
+
+| Parameter | Meaning                                                  |
+| --------- | -------------------------------------------------------- |
+| `url`     | Where to post (value or reference)                       |
+| `secret`  | Reference. The key the request is signed with            |
+
+khatm `POST`s `application/json`:
+
+```json
+{
+  "id": "6f1c…",
+  "kind": "verify-email",
+  "to": "ada@example.com",
+  "url": "https://auth.example.com/api/auth/verify-email?token=…",
+  "expiresInSeconds": 3600,
+  "locale": "it-IT",
+  "service": "Clinic"
+}
+```
+
+`kind` is `verify-email` or `reset-password`. `locale` is the first language the
+person's browser asked for, and is left out when it asked for none. `service` is
+`branding.name`. `id` is new for every send, so the receiver can deduplicate.
+
+The request carries `x-khatm-timestamp` (Unix seconds) and `x-khatm-signature`,
+`sha256=` and the hex HMAC-SHA256 of `<timestamp>.<body>` under `secret`. The
+receiver recomputes it, compares without stopping at the first difference, and
+refuses a timestamp more than five minutes from its clock. `WebhookSignature` in
+`@khatm/auth` does both sides. Any 2xx means accepted. khatm waits five seconds,
+follows no redirect and doesn't retry.
+
+The link is a credential: **the receiver must not log it.** khatm never logs
+it either, and neither failure nor success shows it in an error.
+
+**A send isn't awaited.** These emails only go out for an address that has an
+account, so waiting for the mail service would tell whoever asks which addresses
+do. The request answers the same either way, and a mail that wasn't accepted is
+logged as `mail.failed kind=<kind>` with the error, never the mail.
+
+With `requireVerification`, a new account gets its email, can't sign in until
+the link is followed, and is signed in by following it. Trying to sign in sooner
+sends the link again. Password reset works through Better Auth's
+`/api/auth/request-password-reset` and `/reset-password`; the hosted pages have
+no screen for it yet.
 
 ## `branding`
 

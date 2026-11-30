@@ -15,6 +15,8 @@ import {
   fromCookiePrefix,
   fromOAuthApplications,
 } from './derivations.ts'
+import type { CapabilityDefinition } from './capability-definition.ts'
+import { emailSmtp, emailWebhook } from './capabilities.ts'
 import type { PluginDefinition } from './plugin-definition.ts'
 import {
   admin,
@@ -32,12 +34,17 @@ import {
  */
 export class Registry {
   private readonly plugins: ReadonlyMap<string, PluginDefinition>
+  private readonly capabilities: ReadonlyMap<string, CapabilityDefinition>
 
   constructor(
     plugins: readonly PluginDefinition[],
     private readonly derivations: readonly Derivation[],
+    capabilities: readonly CapabilityDefinition[] = [],
   ) {
     this.plugins = new Map(plugins.map((plugin) => [plugin.kind, plugin]))
+    this.capabilities = new Map(
+      capabilities.map((capability) => [capability.name, capability]),
+    )
   }
 
   /** Every plugin kind the registry knows, in name order. */
@@ -51,10 +58,22 @@ export class Registry {
     return this.plugins.get(kind)
   }
 
+  /** Every capability the registry knows, in name order. */
+  listCapabilities(): CapabilityDefinition[] {
+    return [...this.capabilities.values()].sort((a, b) =>
+      a.name.localeCompare(b.name)
+    )
+  }
+
+  capability(name: string): CapabilityDefinition | undefined {
+    return this.capabilities.get(name)
+  }
+
   /**
    * Expands the manifest and checks it against the registry: known plugin
-   * kinds with valid options, and claims that some installed plugin
-   * provides.
+   * kinds with valid options, known capabilities with valid parameters, each
+   * slot filled once and every feature that needs a slot filled, and claims
+   * that some installed plugin provides.
    */
   resolve(manifest: Manifest): ResolvedManifest {
     const problems: string[] = []
@@ -81,6 +100,7 @@ export class Registry {
         }
       }
     }
+    problems.push(...this.capabilityProblems(manifest))
     for (const [index, app] of manifest.auth.applications.entries()) {
       if (app.kind !== 'oauth') continue
       for (const scope of app.scopes) {
@@ -134,6 +154,46 @@ export class Registry {
     return digestOf(this.resolve(manifest))
   }
 
+  private capabilityProblems(manifest: Manifest): string[] {
+    const problems: string[] = []
+    const fillers = new Map<string, string>()
+
+    for (const [index, hook] of manifest.auth.hooks.entries()) {
+      const path = `auth.hooks.${index}`
+      const definition = this.capabilities.get(hook.name)
+      if (definition === undefined) {
+        problems.push(`${path}: Unknown capability "${hook.name}"`)
+        continue
+      }
+      const params = definition.params.safeParse(hook.params)
+      if (!params.success) {
+        for (const issue of params.error.issues) {
+          problems.push(
+            `${[path, 'params', ...issue.path].join('.')}: ${issue.message}`,
+          )
+        }
+      }
+      const filler = fillers.get(definition.slot)
+      if (filler !== undefined) {
+        problems.push(
+          `${path}: "${hook.name}" fills the ${definition.slot} slot, which "${filler}" already fills`,
+        )
+        continue
+      }
+      fillers.set(definition.slot, hook.name)
+    }
+
+    if (
+      manifest.auth.emailAndPassword?.requireVerification &&
+      !fillers.has('mail')
+    ) {
+      problems.push(
+        'auth.emailAndPassword.requireVerification: Verifying emails takes a capability that sends mail; add one to auth.hooks, such as email.smtp or email.webhook',
+      )
+    }
+    return problems
+  }
+
   private installedPlugins(resolved: ResolvedManifest): string[] {
     const derived = Object.keys(resolved.derived)
       .filter((path) => path.startsWith('plugins.'))
@@ -163,5 +223,6 @@ export function defaultRegistry(): Registry {
       fromAdministration,
       fromOAuthApplications,
     ],
+    [emailSmtp, emailWebhook],
   )
 }

@@ -5,6 +5,11 @@ export {
   fromCookiePrefix,
   fromOAuthApplications,
 } from './derivations.ts'
+export type {
+  CapabilityDefinition,
+  CapabilitySlot,
+} from './capability-definition.ts'
+export { emailSmtp, emailWebhook } from './capabilities.ts'
 export type { PluginDefinition } from './plugin-definition.ts'
 export {
   admin,

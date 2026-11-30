@@ -1,15 +1,11 @@
 import { betterAuth, type BetterAuthOptions } from 'better-auth'
 import type { PlacedManifest } from '@khatm/spec'
+import { Capabilities } from './capabilities.ts'
 import { openDatabase } from './database.ts'
+import { MailSlot } from './mail-slot.ts'
 import { buildPlugin } from './plugins.ts'
 import { processSecrets, resolveSecret, type SecretSource } from './secrets.ts'
 import { SignUpGate } from './sign-up-gate.ts'
-
-export class UnknownCapabilityError extends Error {
-  constructor(readonly names: string[]) {
-    super(`No capability registry entry for: ${names.join(', ')}`)
-  }
-}
 
 export type Auth = ReturnType<typeof betterAuth<BetterAuthOptions>>
 
@@ -30,9 +26,14 @@ export function createAuth(
   options: { quiet?: boolean } = {},
 ): CreatedAuth {
   const spec = resolved.auth
-  if (spec.hooks.length > 0) {
-    throw new UnknownCapabilityError(spec.hooks.map((hook) => hook.name))
-  }
+  const { mailer } = new Capabilities(spec.hooks, source)
+  const mail = mailer === undefined ? undefined : new MailSlot(mailer, {
+    service: resolved.branding.name,
+    requireVerification: spec.emailAndPassword?.requireVerification ?? false,
+    onFailure: (kind, error) => {
+      if (!options.quiet) console.error(`mail.failed kind=${kind}`, error)
+    },
+  })
 
   // The first entry signs; the rest only verify, so the newest goes first.
   const secrets = [...spec.secrets]
@@ -78,6 +79,10 @@ export function createAuth(
     | string
     | undefined
 
+  const withMail = (
+    options: NonNullable<BetterAuthOptions['emailAndPassword']>,
+  ) => mail === undefined ? options : mail.emailAndPassword(options)
+
   const database = openDatabase(
     spec.database,
     resolveSecret(spec.database.url, source),
@@ -91,10 +96,11 @@ export function createAuth(
     disabledPaths,
     emailAndPassword: spec.emailAndPassword === undefined
       ? undefined
-      : signUp.emailAndPassword({
+      : signUp.emailAndPassword(withMail({
         enabled: spec.emailAndPassword.enabled,
         requireEmailVerification: spec.emailAndPassword.requireVerification,
-      }),
+      })),
+    emailVerification: mail?.emailVerification(),
     databaseHooks: signUp.databaseHooks(),
     socialProviders,
     plugins: [

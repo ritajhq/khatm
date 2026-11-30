@@ -43,8 +43,9 @@ export const Secrets = z.array(VersionedSecret).min(1).superRefine(
 
 /**
  * Every secret reference an auth spec holds, in a stable order: the signing
- * secrets, the database URL, each social provider's credentials and each
- * OAuth application's client secret.
+ * secrets, the database URL, each social provider's credentials, each OAuth
+ * application's client secret and each reference among a capability's
+ * parameters.
  */
 export function secretRefs(auth: {
   secrets: readonly VersionedSecret[]
@@ -53,6 +54,7 @@ export function secretRefs(auth: {
     Record<string, { clientId: SecretRef; clientSecret: SecretRef }>
   >
   applications?: readonly { id: string; clientSecret?: SecretRef }[]
+  hooks?: readonly { name: string; params: Readonly<Record<string, unknown>> }[]
 }): SecretRef[] {
   const refs = [
     ...auth.secrets.map((secret) => secret.value),
@@ -68,6 +70,16 @@ export function secretRefs(auth: {
     .sort((a, b) => a.id.localeCompare(b.id))
   for (const app of clients) {
     if (app.clientSecret !== undefined) refs.push(app.clientSecret)
+  }
+  const capabilities = [...(auth.hooks ?? [])]
+    .sort((a, b) => a.name.localeCompare(b.name))
+  for (const capability of capabilities) {
+    for (const param of Object.keys(capability.params).sort()) {
+      // A parameter that is a reference reads from the environment or a file,
+      // like any secret; one that is a plain value is in the manifest as it is.
+      const ref = SecretRef.safeParse(capability.params[param])
+      if (ref.success) refs.push(ref.data)
+    }
   }
   return refs
 }

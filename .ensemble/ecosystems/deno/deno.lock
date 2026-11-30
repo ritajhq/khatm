@@ -53,6 +53,7 @@
     "npm:clsx@2.1.1": "2.1.1",
     "npm:framer-motion@14.0.0": "14.0.0_react@19.2.0_react-dom@19.2.0",
     "npm:jose@^6.2.3": "6.2.12",
+    "npm:nodemailer@7.0.5": "7.0.5",
     "npm:pg@^8.13.1": "8.23.0",
     "npm:playwright-core@1.55.0": "1.55.0",
     "npm:react-dom@19.2.0": "19.2.0_react@19.2.0",
@@ -1132,6 +1133,9 @@
     "nanostores@1.5.4": {
       "integrity": "sha512-4UXY7OAJEK0Y6V3SudBU7cXjAzTDc189R78dDOh0Xbm19gpKYto6WizSg58LJf12lTsRxKSLGyE117OiLpM4DQ=="
     },
+    "nodemailer@7.0.5": {
+      "integrity": "sha512-nsrh2lO3j4GkLLXoeEksAMgAOqxOv6QumNRVQTJwKH4nuiww6iC2y7GyANs9kRAxCexg3+lTWM3PZ91iLlVjfg=="
+    },
     "pg-cloudflare@1.4.0": {
       "integrity": "sha512-Vo7z/6rrQYxpNRylp4Tlob2elzbh+N/MOQbxFVWCxS7oEx6jF53GTJFxK2WWpKuBRkmiin4Mt+xofFDjx09R0A=="
     },
@@ -1349,6 +1353,7 @@
       "npm:fflate@0.8.3",
       "npm:framer-motion@14.0.0",
       "npm:jose@^6.2.3",
+      "npm:nodemailer@7.0.5",
       "npm:pg@^8.13.1",
       "npm:playwright-core@1.55.0",
       "npm:react-dom@19.2.0",
@@ -1399,6 +1404,7 @@
           "npm:@better-auth/oauth-provider@1.7.6",
           "npm:@types/pg@^8.11.10",
           "npm:better-auth@^1.7.3",
+          "npm:nodemailer@7.0.5",
           "npm:pg@^8.13.1"
         ]
       },
@@ -1407,6 +1413,7 @@
           "jsr:@std/assert@1.0.14",
           "npm:@types/pg@^8.11.10",
           "npm:better-auth@^1.7.3",
+          "npm:nodemailer@7.0.5",
           "npm:pg@^8.13.1"
         ]
       },
@@ -1490,6 +1497,7 @@
           "jsr:@std/assert@1.0.14",
           "npm:@types/pg@^8.11.10",
           "npm:better-auth@^1.7.3",
+          "npm:nodemailer@7.0.5",
           "npm:pg@^8.13.1",
           "npm:playwright-core@1.55.0"
         ]
@@ -1517,6 +1525,7 @@
           "jsr:@std/assert@1.0.14",
           "npm:@types/pg@^8.11.10",
           "npm:better-auth@^1.7.3",
+          "npm:nodemailer@7.0.5",
           "npm:pg@^8.13.1"
         ]
       },

@@ -237,3 +237,16 @@ Deno.test('plan: an application change is a restart', async () => {
     [{ path: 'auth.applications[admin]', impact: 'restart' }],
   )
 })
+
+Deno.test('plan: adding or changing a capability is a restart', async () => {
+  const mail = (url: string) => ({
+    auth: { hooks: [{ name: 'email.webhook', params: { url } }] },
+  })
+  assertEquals(await stepsBetween({}, mail('http://mail/send')), [
+    { path: 'auth.hooks[email.webhook]', impact: 'restart' },
+  ])
+  assertEquals(
+    await stepsBetween(mail('http://mail/send'), mail('http://mail/other')),
+    [{ path: 'auth.hooks[email.webhook].params.url', impact: 'restart' }],
+  )
+})

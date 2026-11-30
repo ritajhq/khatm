@@ -174,8 +174,8 @@ never leak into the digest or into a Git-committed file.
 
 **Functions don't serialize.** `betterAuth()` takes callbacks (email senders,
 hooks, plugin callbacks). The config references them by name through a
-**capability registry** of prebuilt behaviors (`email.smtp`, `email.resend`,
-`webhook.post`) with parameters. A **plugin registry** maps each plugin `kind`
+**capability registry** of prebuilt behaviors (`email.smtp` and `email.webhook`
+today; see `docs/documents/manifest.md`) with parameters. A **plugin registry** maps each plugin `kind`
 to a factory plus a schema for its options.
 
 **Authored vs. resolved manifest.** The operator writes the _authored_ manifest.
@@ -798,7 +798,7 @@ never risks breaking auth.
 | Programmatic migrations                   | `getMigrations()` from `better-auth/db/migration`: dry run in `plan`, run in `apply`                                                                                                                                                |
 | Contract steps (dropping orphaned tables) | Never run by khatm in v1. `plan` lists them and the bundle carries their SQL for the operator                                                                                                                                       |
 | Hosted pages and console framework        | React with shadcn/ui and Tailwind, themed through CSS variables. The console's UI follows Better Auth Console (see Console deployment)                                                                                              |
-| Prebuilt capabilities in v1               | `email.smtp` only, for verification and password reset. Portal needs none today                                                                                                                                                     |
+| Prebuilt capabilities in v1               | `email.smtp` and `email.webhook`, for verification and password reset; each fills the `mail` slot. Portal needs none today                                                                                                          |
 | Default `configSource`                    | `file`: the manifest lives in the consumer's repo next to its delivery manifest, which is how Ensemble projects already work                                                                                                        |
 | Admin operations under idhn               | A credential-less service user in `adminUserIds`, called in-process by the worker (see Rules)                                                                                                                                       |
 | Impersonation                             | Not in v1 (see Rules)                                                                                                                                                                                                               |

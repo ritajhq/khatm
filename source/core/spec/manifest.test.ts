@@ -174,3 +174,27 @@ Deno.test('secretRefs: lists signing secrets, database and provider credentials'
     { env: 'GH_SECRET' },
   ])
 })
+
+Deno.test('secretRefs: a capability parameter that is a reference is one, a plain value is not', () => {
+  const parsed = manifest({
+    auth: {
+      hooks: [
+        {
+          name: 'email.webhook',
+          params: {
+            url: 'http://mail.internal/send',
+            secret: { env: 'MAIL_WEBHOOK_SECRET' },
+          },
+        },
+        {
+          name: 'email.smtp',
+          params: { host: { env: 'SMTP_HOST' }, from: 'hi@clinic.test' },
+        },
+      ],
+    },
+  })
+  assertEquals(secretRefs(parsed.auth).slice(2), [
+    { env: 'SMTP_HOST' },
+    { env: 'MAIL_WEBHOOK_SECRET' },
+  ])
+})

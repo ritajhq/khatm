@@ -1,9 +1,10 @@
-export {
-  type Auth,
-  createAuth,
-  type CreatedAuth,
-  UnknownCapabilityError,
-} from './create-auth.ts'
+export { type Auth, createAuth, type CreatedAuth } from './create-auth.ts'
+export { UnknownCapabilityError } from './capabilities.ts'
+export { type Mail, Mailer, type MailKind, MailNotSentError } from './mail.ts'
+export { MailText } from './mail-text.ts'
+export { SmtpMailer } from './smtp-mailer.ts'
+export { WebhookMailer } from './webhook-mailer.ts'
+export { WebhookSignature } from './webhook-signature.ts'
 export {
   ensureSchema,
   type OpenDatabase,

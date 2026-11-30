@@ -3,8 +3,9 @@
 Design note · Nov 27, 2026 · draft
 
 **Status.** Build step 1 (`signUp` with `open` and `closed`, and the doctor
-warning) is implemented; see the notes under *Sign-up control* and the build
-order. Everything else is still design.
+warning) and step 2 (the capability registry with `email.webhook` and
+`email.smtp`) are implemented; see the notes under *Sign-up control* and
+*Capabilities*, and the build order. Everything else is still design.
 
 ## Purpose
 
@@ -119,6 +120,34 @@ behind `MAIL_WEBHOOK_SECRET` shows in `plan`.
 
 `email.smtp` (khatm renders with the branding tokens, as the handoff says) is
 the second implementation of the same slot; nothing else changes.
+
+**As built** (step 2). What differs from the text above:
+
+- **Both capabilities exist.** `email.smtp` came with the webhook, because a
+  demo needs to show mail with no consumer service behind it (the demo runs
+  Mailpit). It writes plain English emails with the link and how long it works;
+  branding tokens and locales are not applied yet.
+- **Parameters are values or references.** A deployment-specific parameter
+  (`url`, `host`, `port`) is a literal or `{ env }` / `{ file }`, read when the
+  worker starts and fingerprinted like a secret, so `plan` shows a change
+  without showing the value. `Placement` isn't involved, which keeps it one
+  mechanism. `secret`, `user` and `password` are references only.
+- **Only the link, for now.** The two mails Better Auth sends today are
+  `verify-email` and `reset-password`, and both carry `url`. `code` arrives with
+  `email-otp`.
+- **A send isn't awaited**, so a reset request answers alike for an address with
+  no account and for one with. A refusal is logged as `mail.failed kind=…` with
+  the error and never the mail. The note's "the user sees the code could not be
+  sent" holds for `email-otp`, where the user already exists; revisit there.
+- **Verification.** With `requireVerification`, signing in before verifying is
+  refused and sends the link again, and following the link signs the person in.
+- **Resolution is at `plan` time**: an unknown name, bad parameters, two
+  capabilities for one slot, and `requireVerification` with no `mail` capability
+  are `UnresolvableManifestError`s. The worker still refuses a name it has no
+  code for (`UnknownCapabilityError`), in case a registry is ahead of a worker.
+- **Not built:** the `admission` slot, the doctor errors beyond what resolution
+  gives (a `mail` capability that nothing uses is not flagged), `Accept-Language`
+  as the only source of `locale`, and hosted screens for password reset.
 
 ### 2. Sign-up control
 
@@ -325,7 +354,8 @@ fixes its open `/signup` today.
    it fixes the staff instance on its own. **Done** (`open` and `closed`; the
    `emailVerified` doctor warning is left for later).
 2. **Capability registry** with `email.webhook`, resolution at plan time, the
-   `mail` slot, and the doctor errors.
+   `mail` slot, and the doctor errors. **Done**, with `email.smtp` too; see
+   *As built* under Capabilities.
 3. **`email-otp`** plugin and the hosted code screen.
 4. **`admitted`** with `admit.webhook`, once 2 and 3 work.
 5. **`sessionPolicy`.**
@@ -336,9 +366,9 @@ Later: `magic-link`, `email.smtp`, `passkey` (adds `@better-auth/passkey`),
 
 ## Open questions
 
-1. **Webhook first, or SMTP first?** I propose the webhook, because consumers
-   like InfinityDoc already own their email. SMTP is needed for a consumer that
-   doesn't.
+1. ~~**Webhook first, or SMTP first?**~~ Both. The webhook is what
+   consumers like InfinityDoc use, and SMTP is what the demo and any consumer
+   without a mail service of its own use.
 2. **Locale.** `Accept-Language` of the request, or a locale chosen on the
    sign-in page and passed through? The consumer's customers may prefer a
    language that differs from their browser's.
@@ -350,6 +380,6 @@ Later: `magic-link`, `email.smtp`, `passkey` (adds `@better-auth/passkey`),
 5. **Phone-only customers.** A customer may have no email. The `phone-number`
    plugin and an SMS capability are the answer; their cost per sign-in decides
    whether it is worth it.
-6. **Better Auth's behaviour for an unknown email at the send step** with
-   sign-up disabled: if it distinguishes the cases in its response, khatm wraps
-   the endpoint. To be found in the first test.
+6. ~~**Better Auth's behaviour for an unknown email at the send step**~~
+   Found for password reset (1.7.6): the response is the same for an address with
+   no account, and nothing is sent. Still to find for `email-otp`.

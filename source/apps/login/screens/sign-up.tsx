@@ -35,10 +35,15 @@ export function SignUp() {
     }
     setBusy(true)
     setFailed(undefined)
+    // Where the link in the verification email, if one is sent, lands.
+    const withReturn = { ...fields, callbackURL: returnTo }
     const { data, error } = await authClient.signUp.email(
       config.username
-        ? { ...fields, username: String(form.get('username') ?? '').trim() }
-        : fields,
+        ? {
+          ...withReturn,
+          username: String(form.get('username') ?? '').trim(),
+        }
+        : withReturn,
     )
     setBusy(false)
     if (error) {
