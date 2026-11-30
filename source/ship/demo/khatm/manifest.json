@@ -42,6 +42,11 @@
         }
       }
     ],
+    "plugins": [
+      {
+        "kind": "email-otp"
+      }
+    ],
     "applications": [
       {
         "kind": "first-party",
