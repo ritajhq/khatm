@@ -232,6 +232,47 @@ Deno.test('eject: a closed sign-up is ejected as the same refusals, so leaving k
   }
 })
 
+Deno.test('eject: a code sign-in is ejected as plain Better Auth that stores codes hashed, keeps sign-up closed and refuses to send until the person who ejected writes the sender', async () => {
+  const resolved = resolve(authored({
+    signUp: { mode: 'closed' },
+    hooks: [{
+      name: 'email.smtp',
+      params: { host: 'mail.internal', from: 'hi@example.com' },
+    }],
+    plugins: [
+      { kind: 'username' },
+      { kind: 'email-otp', options: { otpLength: 8, expiresInSeconds: 600 } },
+    ],
+  }))
+  const dir = Deno.makeTempDirSync({ dir: import.meta.dirname })
+  const env = {
+    AUTH_SECRET_1: 'secret-one-with-plenty-of-entropy-00000001',
+    AUTH_SECRET_2: 'secret-two-with-plenty-of-entropy-00000002',
+    DATABASE: `${dir}/db.sqlite`,
+  }
+  for (const [name, value] of Object.entries(env)) Deno.env.set(name, value)
+  try {
+    const code = ejectAuth(resolved, { revision: 'r1', manifest: 'm1' })
+    assertStringIncludes(code, 'emailOTP')
+    Deno.writeTextFileSync(`${dir}/auth.ts`, code)
+    const { auth: ejected } = await import(`${dir}/auth.ts`)
+
+    const ids = ejected.options.plugins.map((p: { id: string }) => p.id)
+    assertEquals(ids.includes('email-otp'), true)
+    const plugin = ejected.options.plugins.find((p: { id: string }) =>
+      p.id === 'email-otp'
+    )
+    assertEquals(plugin.options.storeOTP, 'hashed')
+    assertEquals(plugin.options.disableSignUp, true)
+    assertEquals(plugin.options.otpLength, 8)
+    assertEquals(plugin.options.expiresIn, 600)
+    await assertRejects(() => plugin.options.sendVerificationOTP())
+  } finally {
+    for (const name of Object.keys(env)) Deno.env.delete(name)
+    Deno.removeSync(dir, { recursive: true })
+  }
+})
+
 Deno.test('ejectAuth: sign-up is left alone unless the manifest closes it', () => {
   const open = ejectAuth(resolve(authored()), {
     revision: 'r1',

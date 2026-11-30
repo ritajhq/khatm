@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import type { CapabilitySlot } from './capability-definition.ts'
 
 /**
  * What the registry knows about one Better Auth plugin kind. The factory
@@ -16,4 +17,6 @@ export interface PluginDefinition {
    * changes what it derives from instead of writing it.
    */
   readonly authorable: boolean
+  /** Slots that must be filled for the plugin to work, such as `mail` for one that emails codes. */
+  readonly requires?: readonly CapabilitySlot[]
 }

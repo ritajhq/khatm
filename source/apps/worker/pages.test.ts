@@ -8,6 +8,7 @@ const config: PageConfig = {
   emailAndPassword: { enabled: true, requireVerification: false },
   signUp: 'open',
   username: false,
+  emailOtp: false,
   socialProviders: [],
   returnOrigins: ['https://app.example.com'],
   landing: 'https://app.example.com',

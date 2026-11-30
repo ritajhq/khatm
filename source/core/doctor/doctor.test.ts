@@ -165,3 +165,18 @@ Deno.test('placementFindings: each value read, and each reference not set fails'
     ],
   )
 })
+
+Deno.test('configFindings: a code sign-in is a sign-in method, so nobody is told they cannot sign in', () => {
+  const findings = configOf(registry.resolve(portal({
+    emailAndPassword: { enabled: false },
+    plugins: [{ kind: 'username' }, { kind: 'email-otp' }],
+    hooks: [{
+      name: 'email.smtp',
+      params: { host: 'mail.internal', from: 'hi@ritaj.app' },
+    }],
+  })))
+  assertEquals(
+    findings.some((f) => f.check === 'sign-in' && f.severity === 'warn'),
+    false,
+  )
+})

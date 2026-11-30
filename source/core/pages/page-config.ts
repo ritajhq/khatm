@@ -24,6 +24,8 @@ export const PageConfig = z.object({
   signUp: SignUpMode,
   /** Sign in with a username as well as an email. */
   username: z.boolean(),
+  /** Sign in with a one-time code sent to the email. */
+  emailOtp: z.boolean(),
   socialProviders: z.array(z.string()),
   /** Origins `return_to` may point at. */
   returnOrigins: z.array(z.string()),
@@ -46,6 +48,7 @@ export function pageConfig(resolved: PlacedManifest): PageConfig {
     },
     signUp: SignUp.ModeOf(auth.signUp),
     username: auth.plugins.some((p) => p.kind === 'username'),
+    emailOtp: auth.plugins.some((p) => p.kind === 'email-otp'),
     socialProviders: Object.keys(auth.socialProviders).sort(),
     returnOrigins: firstParty.map((a) => a.origin),
     landing: landingApplication(auth.applications)?.origin,
@@ -74,7 +77,8 @@ export function sanitizedSlots(
 
 /** Whether the pages have any way to sign in at all. */
 export function hasSignInMethod(config: PageConfig): boolean {
-  return config.emailAndPassword.enabled || config.socialProviders.length > 0
+  return config.emailAndPassword.enabled || config.emailOtp ||
+    config.socialProviders.length > 0
 }
 
 /** Whether the pages have a way to create an account, and say so. */

@@ -24,6 +24,46 @@ function placeable(value: unknown): string {
   return `{${entries.join(',')}}`
 }
 
+/** The name Better Auth exports a plugin under, where it isn't the registry's kind. */
+const EXPORTS: Readonly<Record<string, string>> = { 'email-otp': 'emailOTP' }
+
+function exportOf(kind: string): string {
+  return EXPORTS[kind] ?? kind
+}
+
+/**
+ * A plugin as code. `email-otp` is more than its options: khatm stores its
+ * codes hashed, takes sign-up from `signUp`, and sends through a capability,
+ * which an ejected file doesn't have. The sender is left to the person who
+ * ejected, and refuses until they write it.
+ */
+function pluginCall(
+  plugin: { kind: string; options: Record<string, unknown> },
+  closed: boolean,
+): string {
+  if (plugin.kind === 'email-otp') {
+    const { expiresInSeconds, ...rest } = plugin.options
+    return `emailOTP(${
+      literal({
+        ...rest,
+        ...(expiresInSeconds === undefined
+          ? {}
+          : { expiresIn: expiresInSeconds }),
+        storeOTP: 'hashed',
+        ...(closed ? { disableSignUp: true } : {}),
+      }).slice(0, -1)
+    },
+      sendVerificationOTP: async () => {
+        throw new Error('Send the sign-in code by email here: khatm did this through its mail capability')
+      },
+    })`
+  }
+  const { options } = plugin
+  return `${plugin.kind}(${
+    Object.keys(options).length === 0 ? '' : literal(options)
+  })`
+}
+
 function secret(ref: SecretRef): string {
   return 'env' in ref
     ? `Deno.env.get(${literal(ref.env)})!`
@@ -56,7 +96,7 @@ export function ejectAuth(
   if (plugins.length > 0) {
     imports.add(
       `import { ${
-        [...new Set(plugins.map((p) => p.kind))].sort().join(', ')
+        [...new Set(plugins.map((p) => exportOf(p.kind)))].sort().join(', ')
       } } from 'better-auth/plugins'`,
     )
   }
@@ -135,11 +175,7 @@ export function ejectAuth(
   if (plugins.length > 0) {
     lines.push(
       `plugins: [\n${
-        plugins.map((p) =>
-          `    ${p.kind}(${
-            Object.keys(p.options).length === 0 ? '' : literal(p.options)
-          }),`
-        ).join('\n')
+        plugins.map((p) => `    ${pluginCall(p, closed)},`).join('\n')
       }\n  ],`,
     )
   }

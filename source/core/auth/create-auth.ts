@@ -3,7 +3,11 @@ import type { PlacedManifest } from '@khatm/spec'
 import { Capabilities } from './capabilities.ts'
 import { openDatabase } from './database.ts'
 import { MailSlot } from './mail-slot.ts'
-import { buildPlugin } from './plugins.ts'
+import {
+  buildPlugin,
+  EMAIL_OTP_UNUSED_PATHS,
+  type PluginContext,
+} from './plugins.ts'
 import { processSecrets, resolveSecret, type SecretSource } from './secrets.ts'
 import { SignUpGate } from './sign-up-gate.ts'
 
@@ -68,9 +72,16 @@ export function createAuth(
   const trustedOrigins = resolved.derived['trustedOrigins']?.value as
     | string[]
     | undefined
-  const disabledPaths = resolved.derived['disabledPaths']?.value as
+  const derivedPaths = resolved.derived['disabledPaths']?.value as
     | string[]
     | undefined
+  const usesEmailOtp = spec.plugins.some((plugin) =>
+    plugin.kind === 'email-otp'
+  )
+  const disabledPaths = derivedPaths === undefined && !usesEmailOtp
+    ? undefined
+    : [...(derivedPaths ?? []), ...(usesEmailOtp ? EMAIL_OTP_UNUSED_PATHS : [])]
+  const context: PluginContext = { mail, signUp }
   const crossSubDomainCookies = resolved
     .derived['advanced.crossSubDomainCookies']?.value as
       | { enabled: boolean; domain: string }
@@ -104,9 +115,11 @@ export function createAuth(
     databaseHooks: signUp.databaseHooks(),
     socialProviders,
     plugins: [
-      ...spec.plugins.map((plugin) => buildPlugin(plugin.kind, plugin.options)),
+      ...spec.plugins.map((plugin) =>
+        buildPlugin(plugin.kind, plugin.options, context)
+      ),
       ...derivedPlugins.map((plugin) =>
-        buildPlugin(plugin.kind, plugin.options)
+        buildPlugin(plugin.kind, plugin.options, context)
       ),
     ],
     advanced: crossSubDomainCookies === undefined && cookiePrefix === undefined

@@ -38,6 +38,12 @@ export class SignUpGate {
     return { ...options, disableSignUp: true }
   }
 
+  /** `email-otp` creates a user for a code nobody asked a user for, unless it is told not to. */
+  emailOtp<T extends { disableSignUp?: boolean }>(options: T): T {
+    if (!this.closed) return options
+    return { ...options, disableSignUp: true }
+  }
+
   databaseHooks(): BetterAuthOptions['databaseHooks'] {
     if (!this.closed) return undefined
     return {

@@ -1,11 +1,14 @@
 /** What an email is for. The consumer's mail service and khatm's own templates both go by it. */
-export type MailKind = 'verify-email' | 'reset-password'
+export type MailKind = 'verify-email' | 'reset-password' | 'sign-in-code'
 
-/** One email khatm needs sent: who, why, and the link they follow. */
+/** One email khatm needs sent: who, why, and the link to follow or code to enter. */
 export interface Mail {
   readonly kind: MailKind
   readonly to: string
-  readonly url: string
+  /** The link, for the kinds that carry one. */
+  readonly url?: string
+  /** The one-time code, for the kinds that carry one. */
+  readonly code?: string
   readonly expiresInSeconds: number
   /** The language the person's browser asked for, such as `it`; absent when it said nothing. */
   readonly locale?: string

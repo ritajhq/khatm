@@ -17,7 +17,12 @@ export {
   runMigrations,
 } from './migrations.ts'
 export { betterAuthVersion } from './version.ts'
-export { buildPlugin, UnknownPluginError } from './plugins.ts'
+export {
+  buildPlugin,
+  type PluginContext,
+  PluginNeedsMailError,
+  UnknownPluginError,
+} from './plugins.ts'
 export {
   fingerprint,
   fingerprintSecrets,

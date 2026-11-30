@@ -3,9 +3,10 @@
 Design note · Nov 27, 2026 · draft
 
 **Status.** Build step 1 (`signUp` with `open` and `closed`, and the doctor
-warning) and step 2 (the capability registry with `email.webhook` and
-`email.smtp`) are implemented; see the notes under *Sign-up control* and
-*Capabilities*, and the build order. Everything else is still design.
+warning), step 2 (the capability registry with `email.webhook` and
+`email.smtp`) and step 3 (`email-otp` and the hosted code screen) are
+implemented; see the *As built* notes under each, and the build order.
+Everything else is still design.
 
 ## Purpose
 
@@ -249,6 +250,34 @@ Better Auth's client (`emailOtp.sendVerificationOtp`, `signIn.emailOtp`).
 `magic-link` is the same shape (`sendMagicLink`, `disableSignUp`) and comes
 after, if a link is wanted next to a code.
 
+**As built** (step 3). What differs from the text above:
+
+- **Confirmed against Better Auth 1.7.6**, in tests: a person who signs in by
+  code has `emailVerified: true`, new or existing; with `disableSignUp`, asking
+  for a code for an unknown address answers exactly as for a known one and sends
+  nothing; a code works once; after `allowedAttempts` wrong codes the right one
+  is refused (403); stored codes are hashed.
+- **Only `sign-in` codes are mailed.** The plugin also serves verifying an
+  address, resetting a password and changing an email by code. khatm turns those
+  endpoints off (`disabledPaths`, so they answer 404), and the sender drops a
+  code asked for any other `type` without a mail.
+- **The factory gets a `PluginContext`** (`mail`, `signUp`) rather than the
+  resolved capabilities: `buildPlugin(kind, options, context)`. `PluginDefinition`
+  gained `requires`, which is how registry resolution refuses `email-otp` with
+  the `mail` slot empty. `SignUpGate.emailOtp` applies `disableSignUp`, so the
+  gate is still the one place that says it.
+- **Not awaited**, like the link mails. Better Auth recommends it for the same
+  reason, and runs `sendVerificationOTP` in the background itself.
+- **The page** shows the code form alone when there is no password, and a link
+  between the two when there is. Resend waits thirty seconds. Eleven new
+  `signIn.code.*` messages. `hasSignInMethod` counts the plugin, and `doctor`
+  stops saying nobody can sign in.
+- **Eject** emits `emailOTP` with the options, `storeOTP: 'hashed'` and
+  `disableSignUp` when closed, and a sender that throws until the person who
+  ejected writes it, since the mail capability has no plain equivalent.
+- **Not built:** the OTP length isn't known to the page (it takes 4 to 10
+  digits), and a per-locale code mail from `email.smtp` (English only).
+
 ### 4. Session policy
 
 ```json
@@ -356,7 +385,8 @@ fixes its open `/signup` today.
 2. **Capability registry** with `email.webhook`, resolution at plan time, the
    `mail` slot, and the doctor errors. **Done**, with `email.smtp` too; see
    *As built* under Capabilities.
-3. **`email-otp`** plugin and the hosted code screen.
+3. **`email-otp`** plugin and the hosted code screen. **Done**; see *As built*
+   under *The `email-otp` plugin*.
 4. **`admitted`** with `admit.webhook`, once 2 and 3 work.
 5. **`sessionPolicy`.**
 
@@ -382,4 +412,5 @@ Later: `magic-link`, `email.smtp`, `passkey` (adds `@better-auth/passkey`),
    whether it is worth it.
 6. ~~**Better Auth's behaviour for an unknown email at the send step**~~
    Found for password reset (1.7.6): the response is the same for an address with
-   no account, and nothing is sent. Still to find for `email-otp`.
+   no account, and nothing is sent. The same holds for `email-otp` with sign-up
+   closed.

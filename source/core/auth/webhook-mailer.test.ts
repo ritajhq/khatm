@@ -101,3 +101,20 @@ Deno.test('WebhookMailer: a redirect is not followed', async () => {
   await mailer(() => new Response(null, { status: 200 }), seen).send(MAIL)
   assertEquals(seen[0].init.redirect, 'error')
 })
+
+Deno.test('WebhookMailer: a sign-in code is posted as `code`, with no `url`', async () => {
+  const seen: Seen[] = []
+  await mailer(() => new Response(null, { status: 200 }), seen).send({
+    kind: 'sign-in-code',
+    to: 'ada@example.com',
+    code: '482913',
+    expiresInSeconds: 300,
+  })
+  const { id: _id, ...sent } = JSON.parse(String(seen[0].init.body))
+  assertEquals(sent, {
+    kind: 'sign-in-code',
+    to: 'ada@example.com',
+    code: '482913',
+    expiresInSeconds: 300,
+  })
+})

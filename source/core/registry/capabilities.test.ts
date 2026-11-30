@@ -84,3 +84,31 @@ Deno.test('Registry: requiring verified emails needs something that sends mail',
   )
   registry.resolve(portal({ ...required, hooks: [SMTP] }))
 })
+
+Deno.test('Registry: email-otp needs something that sends mail, and its options are checked', () => {
+  const otp = (options: Record<string, unknown> = {}) => ({
+    plugins: [{ kind: 'username' }, { kind: 'email-otp', options }],
+  })
+  assertEquals(
+    problemsOf(otp()),
+    [
+      'auth.plugins.1: "email-otp" needs a capability for the mail slot; add one to auth.hooks, such as email.smtp or email.webhook',
+    ],
+  )
+  registry.resolve(portal({
+    ...otp({ otpLength: 8, expiresInSeconds: 600, allowedAttempts: 5 }),
+    hooks: [SMTP],
+  }))
+
+  const bad = problemsOf({
+    ...otp({ otpLength: 3, storeOTP: 'plain', disableSignUp: false }),
+    hooks: [SMTP],
+  }).map((problem) => problem.split(':')[0])
+  assertEquals(bad.length, 2)
+  assertEquals(bad.includes('auth.plugins.1.options.otpLength'), true)
+})
+
+Deno.test('Registry: email-otp adds no user field, so no claim comes from it', () => {
+  assertEquals(registry.plugin('email-otp')?.userFields, [])
+  assertEquals(registry.plugin('email-otp')?.authorable, true)
+})

@@ -21,6 +21,7 @@ import type { PluginDefinition } from './plugin-definition.ts'
 import {
   admin,
   CORE_USER_FIELDS,
+  emailOtp,
   jwt,
   OAUTH_SCOPES,
   oauthProvider,
@@ -183,6 +184,14 @@ export class Registry {
       fillers.set(definition.slot, hook.name)
     }
 
+    for (const [index, plugin] of manifest.auth.plugins.entries()) {
+      for (const slot of this.plugins.get(plugin.kind)?.requires ?? []) {
+        if (fillers.has(slot)) continue
+        problems.push(
+          `auth.plugins.${index}: "${plugin.kind}" needs a capability for the ${slot} slot; add one to auth.hooks, such as email.smtp or email.webhook`,
+        )
+      }
+    }
     if (
       manifest.auth.emailAndPassword?.requireVerification &&
       !fillers.has('mail')
@@ -215,7 +224,7 @@ export class UnresolvableManifestError extends Error {
 /** The first registry: portal's plugins and the derivations they need. */
 export function defaultRegistry(): Registry {
   return new Registry(
-    [username, admin, jwt, oauthProvider],
+    [username, emailOtp, admin, jwt, oauthProvider],
     [
       fromApplications,
       fromCookieDomain,

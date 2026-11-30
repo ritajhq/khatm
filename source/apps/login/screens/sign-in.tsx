@@ -14,6 +14,7 @@ import { usePage } from '../lib/context.tsx'
 import { Layout } from '../components/layout.tsx'
 import { Field } from '../components/field.tsx'
 import { SocialButtons } from '../components/social-buttons.tsx'
+import { SignInCode } from './sign-in-code.tsx'
 
 export function SignIn() {
   const { config, t } = usePage()
@@ -24,6 +25,11 @@ export function SignIn() {
   )
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
+  // With no password to fall back on, the code is the only way in.
+  const [byCode, setByCode] = useState(
+    config.emailOtp && !config.emailAndPassword.enabled,
+  )
+  const password = config.emailAndPassword.enabled && !byCode
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -59,7 +65,7 @@ export function SignIn() {
               {t('signIn.failed')}
             </Alert>
           )}
-          {config.emailAndPassword.enabled && (
+          {password && (
             <form
               data-khatm-part='form'
               onSubmit={submit}
@@ -84,11 +90,31 @@ export function SignIn() {
               <Button data-khatm-part='submit' type='submit' disabled={busy}>
                 {busy ? t('signIn.submitting') : t('signIn.submit')}
               </Button>
+              {config.emailOtp && (
+                <p data-khatm-part='switch' className='text-center text-sm'>
+                  <button
+                    type='button'
+                    className='underline underline-offset-4'
+                    onClick={() =>
+                      setByCode(true)}
+                  >
+                    {t('signIn.code.use')}
+                  </button>
+                </p>
+              )}
             </form>
+          )}
+          {config.emailOtp && byCode && (
+            <SignInCode
+              returnTo={returnTo}
+              onBack={config.emailAndPassword.enabled
+                ? () => setByCode(false)
+                : undefined}
+            />
           )}
           {config.socialProviders.length > 0 && (
             <>
-              {config.emailAndPassword.enabled && (
+              {(config.emailAndPassword.enabled || config.emailOtp) && (
                 <p className='text-center text-sm text-muted-foreground'>
                   {t('signIn.social')}
                 </p>

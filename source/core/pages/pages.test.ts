@@ -204,3 +204,35 @@ Deno.test('pageConfig: carries slots per locale, sanitized again', () => {
   })
   assertEquals(pageConfig(resolved()).slots, {})
 })
+
+Deno.test('pageConfig: the code plugin turns on code sign-in, and is a sign-in method on its own', () => {
+  const smtp = {
+    name: 'email.smtp',
+    params: { host: 'mail.internal', from: 'hi@example.com' },
+  }
+  const byCode = pageConfig(resolved({
+    emailAndPassword: { enabled: false },
+    plugins: [{ kind: 'email-otp' }],
+    hooks: [smtp],
+  }))
+  assertEquals(byCode.emailOtp, true)
+  assertEquals(hasSignInMethod(byCode), true)
+  assertEquals(offersSignUp(byCode), false)
+
+  const without = pageConfig(resolved({ emailAndPassword: { enabled: false } }))
+  assertEquals(without.emailOtp, false)
+  assertEquals(hasSignInMethod(without), false)
+})
+
+Deno.test('messages: every code sign-in message has a default, and branding can override it', () => {
+  const ids = Object.keys(DEFAULT_MESSAGES).filter((id) =>
+    id.startsWith('signIn.code.')
+  )
+  assertEquals(ids.length > 5, true)
+  assertEquals(
+    resolveMessages({ it: { 'signIn.code.send': 'Inviami un codice' } }, 'it')[
+      'signIn.code.send'
+    ],
+    'Inviami un codice',
+  )
+})

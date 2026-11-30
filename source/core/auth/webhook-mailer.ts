@@ -39,6 +39,7 @@ export class WebhookMailer extends Mailer {
       kind: mail.kind,
       to: mail.to,
       url: mail.url,
+      code: mail.code,
       expiresInSeconds: mail.expiresInSeconds,
       locale: mail.locale,
       service: mail.service,

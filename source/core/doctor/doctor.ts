@@ -127,6 +127,7 @@ export function configFindings(resolved: PlacedManifest): Finding[] {
   }
 
   const signIn = (auth.emailAndPassword?.enabled ?? false) ||
+    auth.plugins.some((plugin) => plugin.kind === 'email-otp') ||
     Object.keys(auth.socialProviders).length > 0
   if (!signIn) {
     findings.push({

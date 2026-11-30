@@ -1,9 +1,45 @@
 import type { BetterAuthPlugin } from 'better-auth'
-import { admin, jwt, username } from 'better-auth/plugins'
+import {
+  admin,
+  emailOTP,
+  type EmailOTPOptions,
+  jwt,
+  username,
+} from 'better-auth/plugins'
 import { oauthProvider } from '@better-auth/oauth-provider'
 import { ClientSecretHash } from './client-secret.ts'
+import type { MailSlot } from './mail-slot.ts'
+import type { SignUpGate } from './sign-up-gate.ts'
 
-type Factory = (options: Record<string, unknown>) => BetterAuthPlugin
+/** What a plugin that needs more than its options is given: the capabilities and the sign-up rule. */
+export interface PluginContext {
+  /** Where mail goes, when a capability fills the `mail` slot. */
+  readonly mail?: MailSlot
+  readonly signUp: SignUpGate
+}
+
+type Factory = (
+  options: Record<string, unknown>,
+  context: PluginContext,
+) => BetterAuthPlugin
+
+/** How long an emailed code works unless the manifest says. Better Auth's own default. */
+const EMAIL_OTP_EXPIRES_IN_SECONDS = 300
+
+/**
+ * What `email-otp` would also serve: verifying an address by code, resetting a
+ * password by code, changing an email by code. khatm signs in by code and
+ * does nothing else with it, so these are switched off.
+ */
+export const EMAIL_OTP_UNUSED_PATHS: readonly string[] = [
+  '/email-otp/verify-email',
+  '/email-otp/check-verification-otp',
+  '/email-otp/request-password-reset',
+  '/forget-password/email-otp',
+  '/email-otp/reset-password',
+  '/email-otp/request-email-change',
+  '/email-otp/change-email',
+]
 
 /**
  * How each registry plugin kind becomes a real Better Auth plugin. The
@@ -13,6 +49,24 @@ type Factory = (options: Record<string, unknown>) => BetterAuthPlugin
  */
 const FACTORIES: Readonly<Record<string, Factory>> = {
   username: (options) => username(options),
+  'email-otp': (options, context) => {
+    if (context.mail === undefined) throw new PluginNeedsMailError('email-otp')
+    const expiresIn = Number(
+      options.expiresInSeconds ?? EMAIL_OTP_EXPIRES_IN_SECONDS,
+    )
+    const emailOtpOptions: EmailOTPOptions = {
+      otpLength: options.otpLength as number | undefined,
+      expiresIn,
+      allowedAttempts: options.allowedAttempts as number | undefined,
+      rateLimit: options.rateLimit as
+        | { window: number; max: number }
+        | undefined,
+      // A stolen database must not hold codes that still work.
+      storeOTP: 'hashed',
+      sendVerificationOTP: context.mail.signInCode(expiresIn),
+    }
+    return emailOTP(context.signUp.emailOtp(emailOtpOptions))
+  },
   admin: (options) => admin(options),
   jwt: (options) => jwt(options),
   'oauth-provider': (options) =>
@@ -28,11 +82,18 @@ export class UnknownPluginError extends Error {
   }
 }
 
+export class PluginNeedsMailError extends Error {
+  constructor(readonly kind: string) {
+    super(`Plugin "${kind}" sends mail, and no capability fills the mail slot`)
+  }
+}
+
 export function buildPlugin(
   kind: string,
   options: Record<string, unknown>,
+  context: PluginContext,
 ): BetterAuthPlugin {
   const factory = FACTORIES[kind]
   if (factory === undefined) throw new UnknownPluginError(kind)
-  return factory(options)
+  return factory(options, context)
 }

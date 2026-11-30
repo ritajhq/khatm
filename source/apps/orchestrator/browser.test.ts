@@ -3,6 +3,7 @@ import { chromium } from 'playwright-core'
 import { defaultRegistry } from '@khatm/registry'
 import { parseManifest } from '@khatm/spec'
 import { freePort } from '@khatm-libs/supervisor'
+import { FakeMailService, SHARED } from '@khatm/auth/fake-mail-service.ts'
 import { createRuntime } from './runtime.ts'
 
 const CHROMIUM = Deno.env.get('CHROMIUM') ?? '/opt/pw-browsers/chromium'
@@ -278,6 +279,146 @@ Deno.test({
       await browser.close()
       await server.shutdown()
       await runtime.close()
+      Deno.removeSync(dir, { recursive: true })
+    }
+  },
+})
+
+Deno.test({
+  name:
+    'hosted pages: sign in with a one-time code, in English and Italian, in a real browser',
+  ignore: !available,
+  fn: async () => {
+    const dir = Deno.makeTempDirSync()
+    const port = freePort()
+    const origin = `http://localhost:${port}`
+    const mail = new FakeMailService()
+    const values: Record<string, string> = {
+      AUTH_SECRET: 'browser-test-secret-with-plenty-of-entropy-01',
+      DATABASE: `${dir}/auth.db`,
+      MAIL_WEBHOOK_URL: mail.url,
+      MAIL_WEBHOOK_SECRET: SHARED,
+    }
+    const resolved = defaultRegistry().resolve(parseManifest({
+      auth: {
+        baseURL: origin,
+        secrets: [{ version: 1, value: { env: 'AUTH_SECRET' } }],
+        database: { dialect: 'sqlite', url: { env: 'DATABASE' } },
+        emailAndPassword: { enabled: true },
+        plugins: [{ kind: 'email-otp' }],
+        hooks: [{
+          name: 'email.webhook',
+          params: {
+            url: { env: 'MAIL_WEBHOOK_URL' },
+            secret: { env: 'MAIL_WEBHOOK_SECRET' },
+          },
+        }],
+        applications: [{
+          kind: 'first-party',
+          id: 'dashboard',
+          origin: DASHBOARD,
+          landing: true,
+        }],
+        session: {
+          introspectionURL: `${origin}/api/auth/get-session`,
+          issuer: 'browser',
+          claims: ['email'],
+        },
+      },
+      branding: {
+        name: 'Acme',
+        messages: {
+          it: {
+            'signIn.code.use': 'Inviami un codice',
+            'signIn.code.send': 'Invia il codice',
+          },
+        },
+      },
+    }))
+    const runtime = await createRuntime({
+      store: `${dir}/orchestrator.db`,
+      artifactsDirectory: `${dir}/artifacts`,
+      workerEntry: WORKER,
+      workerConfig: WORKER_CONFIG,
+      workerEnv: values,
+      secrets: { env: (name) => values[name], readFile: Deno.readTextFileSync },
+      deployment: { health: { timeoutMs: 20_000, intervalMs: 100 } },
+    })
+    const server = runtime.proxy.serve({ port, hostname: '127.0.0.1' })
+    const browser = await chromium.launch({ executablePath: CHROMIUM })
+    try {
+      await runtime.deployment.apply(
+        await runtime.deployment.plan(resolved),
+        { author: 'browser-test' },
+      )
+
+      const problems: string[] = []
+      const open = async (locale: string) => {
+        const context = await browser.newContext({ locale })
+        await context.route(
+          /localhost:390\d/,
+          (route) =>
+            route.fulfill({ body: 'landed', contentType: 'text/plain' }),
+        )
+        const page = await context.newPage()
+        page.on(
+          'console',
+          (m) => m.type() === 'error' && problems.push(m.text()),
+        )
+        page.on('pageerror', (e) => problems.push(String(e)))
+        return { context, page }
+      }
+
+      // English: the password form first, the code a click away.
+      const english = await open('en-US')
+      await english.page.goto(`${origin}/login`)
+      await english.page.getByRole('button', {
+        name: 'Email me a code instead',
+      })
+        .click()
+      await english.page.getByLabel('Email', { exact: true })
+        .fill('ada@example.com')
+      await english.page.getByRole('button', { name: 'Email me a code' })
+        .click()
+      await english.page.getByLabel('Code', { exact: true }).waitFor()
+
+      const first = await mail.next()
+      assertEquals([first.kind, first.to], ['sign-in-code', 'ada@example.com'])
+      assertEquals(first.locale, 'en-US')
+
+      // A wrong code is refused and says so; the right one lands on the app.
+      await english.page.getByLabel('Code', { exact: true }).fill(
+        first.code === '000000' ? '111111' : '000000',
+      )
+      await english.page.getByRole('button', { name: 'Sign in' }).click()
+      await english.page.getByText('That code did not work').waitFor()
+      await english.page.getByLabel('Code', { exact: true }).fill(first.code!)
+      await english.page.getByRole('button', { name: 'Sign in' }).click()
+      await english.page.waitForURL(`${DASHBOARD}/`)
+      await english.context.close()
+
+      // Italian: the branding's words, and the language goes to the mail service.
+      const italian = await open('it-IT')
+      await italian.page.goto(`${origin}/login`)
+      await italian.page.getByRole('button', { name: 'Inviami un codice' })
+        .click()
+      await italian.page.getByLabel('Email', { exact: true })
+        .fill('ada@example.com')
+      await italian.page.getByRole('button', { name: 'Invia il codice' })
+        .click()
+      await italian.page.getByLabel('Code', { exact: true }).waitFor()
+      assertEquals((await mail.next(1)).locale, 'it-IT')
+      await italian.context.close()
+
+      // The browser logs the wrong code's refusal, the one 400 asked for above.
+      assertEquals(problems, [
+        'Failed to load resource: the server responded with a status of 400 (Bad Request)',
+      ])
+    } finally {
+      await browser.close()
+      await server.shutdown()
+      await runtime.close()
+      await mail.close()
       Deno.removeSync(dir, { recursive: true })
     }
   },

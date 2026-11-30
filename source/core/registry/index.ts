@@ -14,6 +14,7 @@ export type { PluginDefinition } from './plugin-definition.ts'
 export {
   admin,
   CORE_USER_FIELDS,
+  emailOtp,
   jwt,
   OAUTH_SCOPES,
   oauthProvider,

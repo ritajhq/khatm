@@ -70,3 +70,29 @@ export const oauthProvider: PluginDefinition = {
   userFields: [],
   authorable: false,
 }
+
+/**
+ * Better Auth's `email-otp` plugin: sign in with a one-time code sent to the
+ * person's email. What would weaken it is not authorable: codes are stored
+ * hashed, and who may register comes from `auth.signUp`. khatm uses it for
+ * signing in only, so the plugin's other uses (verifying an address, resetting
+ * a password, changing an email by code) are turned off.
+ */
+export const emailOtp: PluginDefinition = {
+  kind: 'email-otp',
+  options: z.object({
+    /** Digits in a code. */
+    otpLength: z.number().int().min(4).max(10).optional(),
+    /** How long a code works. */
+    expiresInSeconds: z.number().int().min(60).max(3600).optional(),
+    /** Wrong codes before the code dies. */
+    allowedAttempts: z.number().int().min(1).max(10).optional(),
+    rateLimit: z.object({
+      window: z.number().int().positive(),
+      max: z.number().int().positive(),
+    }).strict().optional(),
+  }).strict(),
+  userFields: [],
+  authorable: true,
+  requires: ['mail'],
+}

@@ -248,9 +248,48 @@ Better Auth plugins by registry `kind`, with their options:
 | Kind       | Options                                                                | Adds user fields              |
 | ---------- | ---------------------------------------------------------------------- | ----------------------------- |
 | `username` | `minUsernameLength`, `maxUsernameLength` (positive integers, optional) | `username`, `displayUsername` |
+| `email-otp` | `otpLength`, `expiresInSeconds`, `allowedAttempts`, `rateLimit` (see below) | none                          |
 
 Each kind can appear only once. An unknown kind, or options that don't match its
 schema, is rejected.
+
+**`email-otp`** signs people in with a one-time code sent to their email, so
+there is no password to forget. It needs a capability for the `mail` slot (see
+`hooks`): `plan` refuses it without one.
+
+| Option             | Default | Meaning                                              |
+| ------------------ | ------- | ---------------------------------------------------- |
+| `otpLength`        | 6       | Digits in a code, 4 to 10                            |
+| `expiresInSeconds` | 300     | How long a code works, 60 to 3600                    |
+| `allowedAttempts`  | 3       | Wrong codes before the code stops working, 1 to 10   |
+| `rateLimit`        | Better Auth's | `{ "window": seconds, "max": requests }`       |
+
+What is not an option is fixed on purpose: codes are stored hashed, so a copy of
+the database holds none that works, and who may register comes from `signUp`,
+not from the plugin. A code works once. A person who signs in by code has a
+verified email, whether the account is new or already existed.
+
+- **Open sign-up.** A code sent to an address with no account creates one when
+  it is entered. The person proved they own the address, which is more than a
+  password sign-up does without `requireVerification`.
+- **Closed sign-up.** Codes go only to addresses that already have an account.
+  Asking for one for any other address answers exactly as it does for a known
+  address and sends nothing, so the form doesn't tell anyone which addresses are
+  here. Entering a code for such an address is refused, and makes no account.
+- **Only signing in.** The plugin can also verify an address, reset a password
+  or change an email by code. khatm turns all of those off (their endpoints
+  answer 404), and a code asked for any other purpose is dropped without a mail.
+
+The mail carries `kind: "sign-in-code"` and the `code`, and no `url`. The
+receiver of an `email.webhook` must not log the code.
+
+The hosted sign-in page then offers it. With a password form too, a link
+switches between them; with `email-otp` alone, the code is the form. The person
+enters an email, then the code, can ask for a new code after thirty seconds, and
+can go back to change the address. The words are the `signIn.code.*` messages,
+which `branding.messages` overrides per locale like any other. With
+`pages: headless`, an app uses Better Auth's client (`emailOtp.sendVerificationOtp`
+with `type: "sign-in"`, then `signIn.emailOtp`).
 
 You don't declare `admin`. khatm always installs it, because user administration
 (ban, set role, revoke sessions) runs through it. Writing it by hand is an
