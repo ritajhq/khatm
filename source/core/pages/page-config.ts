@@ -28,6 +28,8 @@ export const PageConfig = z.object({
   emailOtp: z.boolean(),
   /** Sign in with a link sent to the email. */
   magicLink: z.boolean(),
+  /** Days a person who asks is kept signed in on their device; absent when nobody is asked. */
+  rememberDays: z.number().int().positive().optional(),
   socialProviders: z.array(z.string()),
   /** Origins `return_to` may point at. */
   returnOrigins: z.array(z.string()),
@@ -52,6 +54,7 @@ export function pageConfig(resolved: PlacedManifest): PageConfig {
     username: auth.plugins.some((p) => p.kind === 'username'),
     emailOtp: auth.plugins.some((p) => p.kind === 'email-otp'),
     magicLink: auth.plugins.some((p) => p.kind === 'magic-link'),
+    ...rememberDays(auth.sessionPolicy?.rememberedExpiresInSeconds),
     socialProviders: Object.keys(auth.socialProviders).sort(),
     returnOrigins: firstParty.map((a) => a.origin),
     landing: landingApplication(auth.applications)?.origin,
@@ -61,6 +64,12 @@ export function pageConfig(resolved: PlacedManifest): PageConfig {
 }
 
 /** Every slot through the sanitizer again: the manifest was checked, but this is what reaches the page. */
+/** A remembered session's length in whole days, at least one; nothing when sessions are not remembered. */
+function rememberDays(seconds: number | undefined): { rememberDays?: number } {
+  if (seconds === undefined) return {}
+  return { rememberDays: Math.max(1, Math.round(seconds / 86_400)) }
+}
+
 export function sanitizedSlots(
   slots: Readonly<Record<string, Partial<Record<SlotName, string>>>>,
 ): PageConfig['slots'] {

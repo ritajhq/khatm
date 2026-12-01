@@ -32,3 +32,8 @@ export function continueAfterSignIn(data: unknown, returnTo: string): void {
   if ((data as { redirect?: unknown } | null)?.redirect === true) return
   globalThis.location.href = returnTo
 }
+
+/** What a sign-in carries when the person asked to be kept signed in on this device; the server keeps the others short. */
+export function rememberHeaders(remember: boolean): Record<string, string> {
+  return remember ? { 'x-khatm-remember': 'true' } : {}
+}

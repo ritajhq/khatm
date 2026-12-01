@@ -216,3 +216,16 @@ Deno.test('parseManifest: a session policy is optional, bounded, and cannot stay
   )
   assertMatch(problems({ lifetime: 1 })[0], /^auth\.sessionPolicy/)
 })
+
+Deno.test('parseManifest: a remembered session needs a shorter one beside it for those who are not', () => {
+  assertEquals(
+    manifest({ auth: { sessionPolicy: { expiresInSeconds: 3600, rememberedExpiresInSeconds: 2_592_000 } } }).auth
+      .sessionPolicy,
+    { expiresInSeconds: 3600, rememberedExpiresInSeconds: 2_592_000 },
+  )
+  const problems = (policy: unknown) =>
+    problemsOf(authored({ auth: { sessionPolicy: policy } }))
+  assertMatch(problems({ rememberedExpiresInSeconds: 2_592_000 })[0], /remembered session needs expiresInSeconds/)
+  assertMatch(problems({ expiresInSeconds: 3600, rememberedExpiresInSeconds: 3600 })[0], /must last longer/)
+  assertMatch(problems({ expiresInSeconds: 3600, rememberedExpiresInSeconds: 60 })[0], /rememberedExpiresInSeconds/)
+})

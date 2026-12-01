@@ -9,6 +9,7 @@ import {
   EMAIL_OTP_UNUSED_PATHS,
   type PluginContext,
 } from './plugins.ts'
+import { Remembering } from './remembering.ts'
 import { processSecrets, resolveSecret, type SecretSource } from './secrets.ts'
 import { SignUpGate } from './sign-up-gate.ts'
 
@@ -101,6 +102,16 @@ export function createAuth(
     | string
     | undefined
 
+  const policy = spec.sessionPolicy
+  const remembering = policy?.rememberedExpiresInSeconds === undefined
+    ? undefined
+    : new Remembering(policy.expiresInSeconds!)
+  const userHooks = signUp.databaseHooks()
+  const databaseHooks = remembering === undefined ? userHooks : {
+    ...userHooks,
+    session: remembering.sessionHooks(),
+  }
+
   const withMail = (
     options: NonNullable<BetterAuthOptions['emailAndPassword']>,
   ) => mail === undefined ? options : mail.emailAndPassword(options)
@@ -123,7 +134,7 @@ export function createAuth(
         requireEmailVerification: spec.emailAndPassword.requireVerification,
       })),
     emailVerification: mail?.emailVerification(),
-    databaseHooks: signUp.databaseHooks(),
+    databaseHooks,
     socialProviders,
     plugins: [
       ...spec.plugins.map((plugin) =>
@@ -135,10 +146,12 @@ export function createAuth(
       ...(sendsSignInMail
         ? [new SendCooldown(CODE_COOLDOWN_SECONDS).plugin()]
         : []),
+      ...(remembering === undefined ? [] : [remembering.plugin()]),
     ],
-    session: spec.sessionPolicy === undefined ? undefined : {
-      expiresIn: spec.sessionPolicy.expiresInSeconds,
-      freshAge: spec.sessionPolicy.freshAgeSeconds,
+    // A remembered session is the longest one; the others are cut short where they are made (Remembering).
+    session: policy === undefined ? undefined : {
+      expiresIn: policy.rememberedExpiresInSeconds ?? policy.expiresInSeconds,
+      freshAge: policy.freshAgeSeconds,
     },
     advanced: crossSubDomainCookies === undefined && cookiePrefix === undefined
       ? undefined

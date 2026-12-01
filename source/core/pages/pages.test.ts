@@ -252,3 +252,15 @@ Deno.test('pageConfig: the link plugin turns on link sign-in, and is a sign-in m
 
   assertEquals(pageConfig(resolved()).magicLink, false)
 })
+
+Deno.test('pageConfig: the pages offer to keep a person signed in only when sessions are remembered, for that many days', () => {
+  assertEquals(pageConfig(resolved()).rememberDays, undefined)
+  assertEquals(
+    pageConfig(resolved({ sessionPolicy: { expiresInSeconds: 28_800, rememberedExpiresInSeconds: 2_592_000 } })).rememberDays,
+    30,
+  )
+  assertEquals(
+    pageConfig(resolved({ sessionPolicy: { expiresInSeconds: 300, rememberedExpiresInSeconds: 3600 } })).rememberDays,
+    1,
+  )
+})

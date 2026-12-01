@@ -34,6 +34,8 @@ export const DEFAULT_MESSAGES = {
   'signIn.code.tooMany': 'Too many tries. Wait a moment and try again.',
   'signIn.code.resend': 'Send a new code',
   'signIn.code.change': 'Use a different email',
+  /** `{days}` is replaced by how many days. */
+  'signIn.remember': 'Keep me signed in on this device for {days} days',
   'signUp.title': 'Create an account',
   'signUp.description': 'It only takes a moment',
   'signUp.name': 'Name',

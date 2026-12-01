@@ -15,6 +15,13 @@ export const SessionPolicySpec = z.object({
   expiresInSeconds: z.number().int().min(300).max(ONE_YEAR_SECONDS).optional(),
   /** Seconds after sign-in during which sensitive actions don't ask for a new sign-in. 0 turns freshness off. */
   freshAgeSeconds: z.number().int().min(0).max(ONE_YEAR_SECONDS).optional(),
+  /**
+   * Seconds a session lasts on a device the person asked to be kept signed in
+   * on, renewed as it is used. Without the ask, a session lasts
+   * `expiresInSeconds` from sign-in, is never renewed, and ends with the browser.
+   * Left out, nobody is asked and every session is renewed as Better Auth does.
+   */
+  rememberedExpiresInSeconds: z.number().int().min(300).max(ONE_YEAR_SECONDS).optional(),
 }).strict().refine(
   (policy) =>
     policy.expiresInSeconds === undefined ||
@@ -23,6 +30,16 @@ export const SessionPolicySpec = z.object({
   {
     path: ['freshAgeSeconds'],
     message: 'A session cannot stay fresh longer than it lasts',
+  },
+).refine(
+  (policy) =>
+    policy.rememberedExpiresInSeconds === undefined ||
+    (policy.expiresInSeconds !== undefined &&
+      policy.rememberedExpiresInSeconds > policy.expiresInSeconds),
+  {
+    path: ['rememberedExpiresInSeconds'],
+    message:
+      'A remembered session needs expiresInSeconds for the ones that are not, and must last longer than they do',
   },
 )
 export type SessionPolicySpec = z.infer<typeof SessionPolicySpec>

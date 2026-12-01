@@ -1,6 +1,11 @@
 import { Alert, Button } from '../components/ui/index.ts'
 import { type FormEvent, useEffect, useState } from 'react'
-import { authClient, continueAfterSignIn } from '../lib/auth-client.ts'
+import {
+  authClient,
+  continueAfterSignIn,
+  rememberHeaders,
+} from '../lib/auth-client.ts'
+import { Remember } from '../components/remember.tsx'
 import { usePage } from '../lib/context.tsx'
 import { Field } from '../components/field.tsx'
 
@@ -16,8 +21,9 @@ type Step = { name: 'email' } | { name: 'code'; email: string }
  * in here, so it never says whether one can.
  */
 export function SignInCode({ returnTo }: { returnTo: string }) {
-  const { t } = usePage()
+  const { t, config } = usePage()
   const [step, setStep] = useState<Step>({ name: 'email' })
+  const [remember, setRemember] = useState(false)
   const [failed, setFailed] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
   const [waitSeconds, setWaitSeconds] = useState(0)
@@ -65,6 +71,7 @@ export function SignInCode({ returnTo }: { returnTo: string }) {
     const { data, error } = await authClient.signIn.emailOtp({
       email: step.email,
       otp,
+      fetchOptions: { headers: rememberHeaders(remember) },
     })
     if (error) {
       setFailed(
@@ -113,6 +120,13 @@ export function SignInCode({ returnTo }: { returnTo: string }) {
             pattern='[0-9]{4,10}'
             required
           />
+          {config.rememberDays !== undefined && (
+            <Remember
+              days={config.rememberDays}
+              checked={remember}
+              onChange={setRemember}
+            />
+          )}
           <Button data-khatm-part='submit' type='submit' disabled={busy}>
             {busy ? t('signIn.code.verifying') : t('signIn.code.submit')}
           </Button>
