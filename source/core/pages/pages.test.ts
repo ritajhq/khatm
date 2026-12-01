@@ -264,3 +264,8 @@ Deno.test('pageConfig: the pages offer to keep a person signed in only when sess
     1,
   )
 })
+
+Deno.test('pageConfig: passkeys are offered only when the plugin is installed', () => {
+  assertEquals(pageConfig(resolved()).passkey, false)
+  assertEquals(pageConfig(resolved({ plugins: [{ kind: 'username' }, { kind: 'passkey' }] })).passkey, true)
+})

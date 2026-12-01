@@ -71,8 +71,8 @@ Deno.test('Registry: the first first-party app lands when none is marked', () =>
 
 Deno.test('Registry: rejects unknown plugins and bad options', () => {
   assertEquals(
-    problemsOf({ plugins: [{ kind: 'passkey' }] }),
-    ['auth.plugins.0: Unknown plugin "passkey"'],
+    problemsOf({ plugins: [{ kind: 'webauthn' }] }),
+    ['auth.plugins.0: Unknown plugin "webauthn"'],
   )
   assertEquals(
     problemsOf({

@@ -27,9 +27,13 @@ import {
   magicLink,
   OAUTH_SCOPES,
   oauthProvider,
+  passkey,
   twoFactor,
   username,
 } from './plugins.ts'
+
+/** The plugins a person can sign in with before they have anything else. */
+const SIGNS_IN_ALONE = ['email-otp', 'magic-link']
 
 /**
  * The plugins khatm knows how to build and the rules that expand an
@@ -221,6 +225,14 @@ export class Registry {
         )
       }
       if (
+        definition?.needsAnotherWayInBecause !== undefined &&
+        !Registry.hasAnotherWayIn(manifest, plugin.kind)
+      ) {
+        problems.push(
+          `auth.plugins.${index}: "${plugin.kind}" can't be the only way to sign in: ${definition.needsAnotherWayInBecause}`,
+        )
+      }
+      if (
         definition?.headlessBecause !== undefined &&
         manifest.branding.pages !== 'headless'
       ) {
@@ -230,6 +242,16 @@ export class Registry {
       }
     }
     return problems
+  }
+
+  /** Whether a person can sign in some way other than with `kind`. */
+  private static hasAnotherWayIn(manifest: Manifest, kind: string): boolean {
+    const { auth } = manifest
+    if (auth.emailAndPassword?.enabled) return true
+    if (Object.keys(auth.socialProviders ?? {}).length > 0) return true
+    return auth.plugins.some((plugin) =>
+      plugin.kind !== kind && SIGNS_IN_ALONE.includes(plugin.kind)
+    )
   }
 
   /**
@@ -288,7 +310,7 @@ export class UnresolvableManifestError extends Error {
 /** The first registry: portal's plugins and the derivations they need. */
 export function defaultRegistry(): Registry {
   return new Registry(
-    [username, emailOtp, magicLink, twoFactor, admin, jwt, oauthProvider],
+    [username, emailOtp, magicLink, twoFactor, passkey, admin, jwt, oauthProvider],
     [
       fromApplications,
       fromCookieDomain,

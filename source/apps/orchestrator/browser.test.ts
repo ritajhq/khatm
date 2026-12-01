@@ -547,3 +547,142 @@ Deno.test({
     }
   },
 })
+
+Deno.test({
+  name:
+    'hosted pages: kept signed in when asked, a passkey offered after a code, and a sign-in with it by one touch, in a real browser',
+  ignore: !available,
+  fn: async () => {
+    const dir = Deno.makeTempDirSync()
+    const port = freePort()
+    const origin = `http://localhost:${port}`
+    const mail = new FakeMailService()
+    const values: Record<string, string> = {
+      AUTH_SECRET: 'browser-test-secret-with-plenty-of-entropy-01',
+      DATABASE: `${dir}/auth.db`,
+      MAIL_WEBHOOK_URL: mail.url,
+      MAIL_WEBHOOK_SECRET: SHARED,
+    }
+    const resolved = defaultRegistry().resolve(parseManifest({
+      auth: {
+        baseURL: origin,
+        secrets: [{ version: 1, value: { env: 'AUTH_SECRET' } }],
+        database: { dialect: 'sqlite', url: { env: 'DATABASE' } },
+        plugins: [{ kind: 'email-otp' }, { kind: 'passkey' }],
+        hooks: [{
+          name: 'email.webhook',
+          params: {
+            url: { env: 'MAIL_WEBHOOK_URL' },
+            secret: { env: 'MAIL_WEBHOOK_SECRET' },
+          },
+        }],
+        applications: [{
+          kind: 'first-party',
+          id: 'dashboard',
+          origin: DASHBOARD,
+          landing: true,
+        }],
+        session: {
+          introspectionURL: `${origin}/api/auth/get-session`,
+          issuer: 'browser',
+          claims: ['email'],
+        },
+        sessionPolicy: {
+          expiresInSeconds: 28_800,
+          rememberedExpiresInSeconds: 2_592_000,
+        },
+      },
+      branding: { name: 'Acme' },
+    }))
+    const runtime = await createRuntime({
+      store: `${dir}/orchestrator.db`,
+      artifactsDirectory: `${dir}/artifacts`,
+      workerEntry: WORKER,
+      workerConfig: WORKER_CONFIG,
+      workerEnv: values,
+      secrets: { env: (name) => values[name], readFile: Deno.readTextFileSync },
+      deployment: { health: { timeoutMs: 20_000, intervalMs: 100 } },
+    })
+    const server = runtime.proxy.serve({ port, hostname: '127.0.0.1' })
+    const browser = await chromium.launch({ executablePath: CHROMIUM })
+    try {
+      await runtime.deployment.apply(
+        await runtime.deployment.plan(resolved),
+        { author: 'browser-test' },
+      )
+
+      // A device with a fingerprint reader: Chromium's virtual authenticator, which says yes to every touch.
+      const device = async () => {
+        const context = await browser.newContext({ locale: 'en-US' })
+        await context.route(
+          /localhost:390\d/,
+          (route) => route.fulfill({ body: 'landed', contentType: 'text/plain' }),
+        )
+        const page = await context.newPage()
+        const cdp = await context.newCDPSession(page)
+        await cdp.send('WebAuthn.enable')
+        await cdp.send('WebAuthn.addVirtualAuthenticator', {
+          options: {
+            protocol: 'ctap2',
+            transport: 'internal',
+            hasResidentKey: true,
+            hasUserVerification: true,
+            isUserVerified: true,
+            automaticPresenceSimulation: true,
+          },
+        })
+        return { context, page }
+      }
+      const sessionCookie = async (context: { cookies(): Promise<{ name: string; expires: number }[]> }) =>
+        (await context.cookies()).find((cookie) => cookie.name.endsWith('session_token'))
+      // The mail service keeps every mail; each sign-in reads the one after those already read.
+      let read = 0
+      const signInByCode = async (page: Awaited<ReturnType<typeof device>>['page'], email: string, remember: boolean) => {
+        await page.goto(`${origin}/login`)
+        await page.getByLabel('Email', { exact: true }).fill(email)
+        await page.getByRole('button', { name: 'Email me a code' }).click()
+        await page.getByLabel('Code', { exact: true }).waitFor()
+        const { code, to } = await mail.next(read++)
+        assertEquals(to, email)
+        await page.getByLabel('Code', { exact: true }).fill(code!)
+        if (remember) await page.getByLabel('Keep me signed in on this device for 30 days').check()
+        await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+      }
+
+      // Kept signed in, then a passkey added on the offer that follows the code.
+      const ada = await device()
+      await signInByCode(ada.page, 'ada@example.com', true)
+      await ada.page.getByText('Sign in faster next time').waitFor()
+      await ada.page.getByRole('button', { name: 'Use this device next time' }).click()
+      await ada.page.waitForURL(`${DASHBOARD}/`)
+      const kept = await sessionCookie(ada.context)
+      assert(kept !== undefined && kept.expires > Date.now() / 1000 + 29 * 24 * 3600, 'the session outlives the browser for about thirty days')
+
+      // Signed out, back in by one touch, with no code sent.
+      await ada.context.clearCookies()
+      await ada.page.goto(`${origin}/login`)
+      await ada.page.getByRole('button', { name: 'Sign in with a passkey' }).click()
+      await ada.page.waitForURL(`${DASHBOARD}/`)
+      assert(await sessionCookie(ada.context) !== undefined)
+      await ada.context.close()
+
+      // Not kept, and "not now" is not asked again on the same device.
+      const grace = await device()
+      await signInByCode(grace.page, 'grace@example.com', false)
+      await grace.page.getByRole('button', { name: 'Not now' }).click()
+      await grace.page.waitForURL(`${DASHBOARD}/`)
+      assertEquals((await sessionCookie(grace.context))?.expires, -1)
+      await grace.context.clearCookies()
+      await new Promise((resolve) => setTimeout(resolve, 31_000))
+      await signInByCode(grace.page, 'grace@example.com', false)
+      await grace.page.waitForURL(`${DASHBOARD}/`)
+      await grace.context.close()
+    } finally {
+      await browser.close()
+      await server.shutdown()
+      await runtime.close()
+      await mail.close()
+      Deno.removeSync(dir, { recursive: true })
+    }
+  },
+})

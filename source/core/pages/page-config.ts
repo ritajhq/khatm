@@ -28,6 +28,8 @@ export const PageConfig = z.object({
   emailOtp: z.boolean(),
   /** Sign in with a link sent to the email. */
   magicLink: z.boolean(),
+  /** Sign in with a passkey, and add one after signing in by code. */
+  passkey: z.boolean(),
   /** Days a person who asks is kept signed in on their device; absent when nobody is asked. */
   rememberDays: z.number().int().positive().optional(),
   socialProviders: z.array(z.string()),
@@ -54,6 +56,7 @@ export function pageConfig(resolved: PlacedManifest): PageConfig {
     username: auth.plugins.some((p) => p.kind === 'username'),
     emailOtp: auth.plugins.some((p) => p.kind === 'email-otp'),
     magicLink: auth.plugins.some((p) => p.kind === 'magic-link'),
+    passkey: auth.plugins.some((p) => p.kind === 'passkey'),
     ...rememberDays(auth.sessionPolicy?.rememberedExpiresInSeconds),
     socialProviders: Object.keys(auth.socialProviders).sort(),
     returnOrigins: firstParty.map((a) => a.origin),

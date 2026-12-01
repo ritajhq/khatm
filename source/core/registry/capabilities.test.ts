@@ -220,3 +220,19 @@ Deno.test('Registry: two-factor is for apps that own their pages, and cannot sit
     )
   }
 })
+
+Deno.test('Registry: a passkey is a way back in, never the only way in', () => {
+  assertEquals(
+    problemsOf({ plugins: [{ kind: 'username' }, { kind: 'passkey' }], emailAndPassword: { enabled: false } }).some((p) =>
+      p.startsWith('auth.plugins.1: "passkey" can\'t be the only way to sign in')
+    ),
+    true,
+  )
+  registry.resolve(portal({ plugins: [{ kind: 'username' }, { kind: 'passkey' }] }))
+  registry.resolve(portal({
+    emailAndPassword: { enabled: false },
+    plugins: [{ kind: 'username' }, { kind: 'email-otp' }, { kind: 'passkey' }],
+    hooks: [SMTP],
+  }))
+  assertEquals(problemsOf({ plugins: [{ kind: 'username' }, { kind: 'passkey', options: { rpID: 'x' } }] }).length > 0, true)
+})

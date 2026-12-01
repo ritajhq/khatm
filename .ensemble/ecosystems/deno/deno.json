@@ -108,6 +108,7 @@
     "../../../source/apps/demo/service/": {},
     "../../../source/apps/login/": {
       "@better-auth/oauth-provider/client": "npm:@better-auth/oauth-provider@1.7.6/client",
+      "@better-auth/passkey/client": "npm:@better-auth/passkey@1.7.6/client",
       "@std/assert": "jsr:@std/assert@1.0.14",
       "better-auth/client": "npm:better-auth@^1.7.3/client",
       "better-auth/client/plugins": "npm:better-auth@^1.7.3/client/plugins",
@@ -138,6 +139,7 @@
     "../../../source/core/auth/": {
       "@better-auth/core/context": "npm:@better-auth/core@^1.7.3/context",
       "@better-auth/oauth-provider": "npm:@better-auth/oauth-provider@1.7.6",
+      "@better-auth/passkey": "npm:@better-auth/passkey@1.7.6",
       "@std/assert": "jsr:@std/assert@1.0.14",
       "better-auth": "npm:better-auth@^1.7.3",
       "better-auth/api": "npm:better-auth@^1.7.3/api",

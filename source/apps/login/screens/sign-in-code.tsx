@@ -2,10 +2,14 @@ import { Alert, Button } from '../components/ui/index.ts'
 import { type FormEvent, useEffect, useState } from 'react'
 import {
   authClient,
+  canUsePasskeys,
   continueAfterSignIn,
   rememberHeaders,
 } from '../lib/auth-client.ts'
-import { Remember } from '../components/remember.tsx'
+import {
+  DeclinedOffer,
+  PasskeyOffer,
+} from '../components/passkey-offer.tsx'
 import { usePage } from '../lib/context.tsx'
 import { Field } from '../components/field.tsx'
 
@@ -13,17 +17,21 @@ import { Field } from '../components/field.tsx'
 const RESEND_AFTER_SECONDS = 30
 const TOO_MANY_REQUESTS = 429
 
-type Step = { name: 'email' } | { name: 'code'; email: string }
+type Step =
+  | { name: 'email' }
+  | { name: 'code'; email: string }
+  | { name: 'offer' }
 
 /**
  * Signing in with a one-time code: the email first, then the code that was
  * sent to it. The first step answers the same for an address that can't sign
  * in here, so it never says whether one can.
  */
-export function SignInCode({ returnTo }: { returnTo: string }) {
+export function SignInCode(
+  { returnTo, remember }: { returnTo: string; remember: boolean },
+) {
   const { t, config } = usePage()
   const [step, setStep] = useState<Step>({ name: 'email' })
-  const [remember, setRemember] = useState(false)
   const [failed, setFailed] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
   const [waitSeconds, setWaitSeconds] = useState(0)
@@ -82,6 +90,14 @@ export function SignInCode({ returnTo }: { returnTo: string }) {
       setBusy(false)
       return
     }
+    // Signed in by a code: the moment to offer the device instead, unless an
+    // OAuth app is already being sent back to, or this device said not now.
+    const redirecting = (data as { redirect?: unknown } | null)?.redirect === true
+    if (config.passkey && canUsePasskeys() && !redirecting && !DeclinedOffer.given()) {
+      setBusy(false)
+      setStep({ name: 'offer' })
+      return
+    }
     // The app it returns to is a separate origin: a hard navigation.
     continueAfterSignIn(data, returnTo)
   }
@@ -90,6 +106,9 @@ export function SignInCode({ returnTo }: { returnTo: string }) {
     <>
       {failed && (
         <Alert data-khatm-part='alert' tone='destructive'>{failed}</Alert>
+      )}
+      {step.name === 'offer' && (
+        <PasskeyOffer onDone={() => continueAfterSignIn(null, returnTo)} />
       )}
       {step.name === 'email' && (
         <form
@@ -120,13 +139,6 @@ export function SignInCode({ returnTo }: { returnTo: string }) {
             pattern='[0-9]{4,10}'
             required
           />
-          {config.rememberDays !== undefined && (
-            <Remember
-              days={config.rememberDays}
-              checked={remember}
-              onChange={setRemember}
-            />
-          )}
           <Button data-khatm-part='submit' type='submit' disabled={busy}>
             {busy ? t('signIn.code.verifying') : t('signIn.code.submit')}
           </Button>

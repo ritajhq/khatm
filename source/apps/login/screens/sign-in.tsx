@@ -9,7 +9,14 @@ import {
 } from '../components/ui/index.ts'
 import { type FormEvent, useState } from 'react'
 import { type MessageId, offersSignUp, safeReturnTo } from '@khatm/pages'
-import { authClient, continueAfterSignIn } from '../lib/auth-client.ts'
+import {
+  authClient,
+  canUsePasskeys,
+  continueAfterSignIn,
+  rememberHeaders,
+} from '../lib/auth-client.ts'
+import { PasskeySignIn } from '../components/passkey-sign-in.tsx'
+import { Remember } from '../components/remember.tsx'
 import { usePage } from '../lib/context.tsx'
 import { Layout } from '../components/layout.tsx'
 import { Field } from '../components/field.tsx'
@@ -36,6 +43,8 @@ export function SignIn() {
   )
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
+  // One ask for the whole card: it holds for whichever way they sign in.
+  const [remember, setRemember] = useState(false)
   const methods: Method[] = [
     ...(config.emailAndPassword.enabled ? ['password' as const] : []),
     ...(config.emailOtp ? ['code' as const] : []),
@@ -53,8 +62,16 @@ export function SignIn() {
     setBusy(true)
     setFailed(false)
     const { data, error } = config.username && !identifier.includes('@')
-      ? await authClient.signIn.username({ username: identifier, password })
-      : await authClient.signIn.email({ email: identifier, password })
+      ? await authClient.signIn.username({
+        username: identifier,
+        password,
+        fetchOptions: { headers: rememberHeaders(remember) },
+      })
+      : await authClient.signIn.email({
+        email: identifier,
+        password,
+        fetchOptions: { headers: rememberHeaders(remember) },
+      })
     if (error) {
       setFailed(true)
       setBusy(false)
@@ -78,6 +95,9 @@ export function SignIn() {
             <Alert data-khatm-part='alert' tone='destructive'>
               {t('signIn.failed')}
             </Alert>
+          )}
+          {config.passkey && canUsePasskeys() && (
+            <PasskeySignIn returnTo={returnTo} remember={remember} />
           )}
           {password && (
             <form
@@ -106,7 +126,16 @@ export function SignIn() {
               </Button>
             </form>
           )}
-          {method === 'code' && <SignInCode returnTo={returnTo} />}
+          {method === 'code' && (
+            <SignInCode returnTo={returnTo} remember={remember} />
+          )}
+          {config.rememberDays !== undefined && (
+            <Remember
+              days={config.rememberDays}
+              checked={remember}
+              onChange={setRemember}
+            />
+          )}
           {method === 'link' && <SignInLink returnTo={returnTo} />}
           {methods.filter((other) => other !== method).map((other) => (
             <p

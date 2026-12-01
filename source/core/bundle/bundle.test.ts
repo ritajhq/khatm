@@ -398,3 +398,17 @@ Deno.test('ejectAuth: what the deployment supplies is read from its environment'
     'crossSubDomainCookies: {"enabled":true,"domain":Deno.env.get("AUTH_COOKIE_DOMAIN")!}',
   )
 })
+
+Deno.test('eject: a passkey comes from its own package, and a remembered session is said to be gone rather than silently kept', () => {
+  const resolved = resolve(authored({
+    plugins: [{ kind: 'username' }, { kind: 'passkey' }],
+    sessionPolicy: { expiresInSeconds: 28_800, rememberedExpiresInSeconds: 2_592_000 },
+  }))
+  const code = ejectAuth(resolved, { revision: 'r1', manifest: 'm1' })
+  assertStringIncludes(code, "import { passkey } from '@better-auth/passkey'")
+  assertStringIncludes(code, "username } from 'better-auth/plugins'")
+  assertStringIncludes(code, 'passkey()')
+  assertStringIncludes(code, '28800')
+  assertEquals(code.includes('2592000'.replace(/^/, 'expiresIn')), false)
+  assertStringIncludes(code, 'plain Better Auth keeps everyone for expiresIn')
+})

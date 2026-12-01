@@ -19,6 +19,7 @@ export {
   magicLink,
   OAUTH_SCOPES,
   oauthProvider,
+  passkey,
   twoFactor,
   username,
 } from './plugins.ts'

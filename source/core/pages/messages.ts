@@ -34,6 +34,16 @@ export const DEFAULT_MESSAGES = {
   'signIn.code.tooMany': 'Too many tries. Wait a moment and try again.',
   'signIn.code.resend': 'Send a new code',
   'signIn.code.change': 'Use a different email',
+  'signIn.passkey.use': 'Sign in with a passkey',
+  'signIn.passkey.working': 'Waiting for your device…',
+  'signIn.passkey.failed': 'That did not work. Sign in another way.',
+  'passkey.offer.title': 'Sign in faster next time',
+  'passkey.offer.description':
+    "Use this device's fingerprint, face or PIN instead of a code. They never leave your device.",
+  'passkey.offer.add': 'Use this device next time',
+  'passkey.offer.adding': 'Waiting for your device…',
+  'passkey.offer.skip': 'Not now',
+  'passkey.offer.failed': 'We could not set that up. You can sign in with a code as before.',
   /** `{days}` is replaced by how many days. */
   'signIn.remember': 'Keep me signed in on this device for {days} days',
   'signUp.title': 'Create an account',

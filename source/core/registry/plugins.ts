@@ -145,3 +145,18 @@ export const twoFactor: PluginDefinition = {
   ],
   headlessBecause: 'the hosted pages do not ask for the second step',
 }
+
+/**
+ * `@better-auth/passkey`: signing in with the device's own lock (a fingerprint, a face, a PIN), with nothing typed and
+ * nothing emailed. A passkey is added by a person who is signed in, so it can't be the only way in: the first sign-in is
+ * by code, link, password or a provider. The hosted pages offer to add one after a sign-in by code, and offer to sign in
+ * with one. It is bound to the sign-in's own host (`baseURL`), the only page that asks for it.
+ */
+export const passkey: PluginDefinition = {
+  kind: 'passkey',
+  options: z.object({}).strict(),
+  userFields: [],
+  authorable: true,
+  needsAnotherWayInBecause:
+    'a passkey is added by someone already signed in, so they need another way to sign in first: email-otp, magic-link, emailAndPassword or a social provider',
+}

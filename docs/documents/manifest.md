@@ -264,8 +264,16 @@ short sessions, while its staff may want long ones.
 | ------------------ | ---------------------------------------------------------------------------------------------- |
 | `expiresInSeconds` | How long a session lasts without being used, 300 to a year. Better Auth renews it as it is used. Left out: seven days |
 | `freshAgeSeconds`  | How long after signing in a sensitive action doesn't ask for a new sign-in, 0 (off) to a year. Left out: a day |
+| `rememberedExpiresInSeconds` | How long a person who asks to be kept signed in on their device stays signed in, renewed as it is used. Left out: nobody is asked |
 
-`freshAgeSeconds` can't be longer than `expiresInSeconds`. Guards don't read
+`freshAgeSeconds` can't be longer than `expiresInSeconds`.
+
+With `rememberedExpiresInSeconds`, the hosted sign-in page shows "Keep me signed in on this device for N days"
+(`signIn.remember`, where `{days}` is the number), unticked. Ticked, the session lasts the remembered length and its
+cookie outlives the browser. Unticked, the session lasts `expiresInSeconds` from sign-in and is never renewed, and its cookie ends
+with the browser: that is Better Auth's own "don't remember", which khatm applies to every way in (code, link,
+password, passkey). It needs `expiresInSeconds`, and must be longer. Apps with their own pages ask by sending
+`x-khatm-remember: true` with the sign-in request. An ejected file has no ask, so every session lasts `expiresInSeconds` there. Guards don't read
 either, so it isn't part of the session contract. A change is a **restart**: it
 applies as sessions are created or renewed, and none that exists is cut short.
 
@@ -301,6 +309,7 @@ Better Auth plugins by registry `kind`, with their options:
 | `email-otp` | `otpLength`, `expiresInSeconds`, `allowedAttempts`, `rateLimit` (see below) | none                          |
 | `magic-link` | `expiresInSeconds`, `rateLimit` (see below)                           | none                          |
 | `two-factor` | `issuer` (see below)                                                   | `twoFactorEnabled`            |
+| `passkey`  | none                                                                   | none                          |
 
 Each kind can appear only once. An unknown kind, or options that don't match its
 schema, is rejected.
@@ -361,6 +370,14 @@ the url**: it signs the person in. A link is a plain GET, and some mail programs
 person does, which spends the link; if that happens to your people, use `email-otp`, whose code can't be opened
 by a scanner. The hosted sign-in page offers it, with a link to switch between it, the password and the code, whichever
 are on. The words are the `signIn.link.*` messages.
+
+**`passkey`** signs a person in with their device's own lock: a fingerprint, a face, a PIN. Nothing is typed and
+nothing is emailed. A passkey is added by someone already signed in, so it can't be the only way in: `plan` refuses it
+without `email-otp`, `magic-link`, `emailAndPassword` or a social provider beside it. The hosted page offers "Sign in with
+a passkey" when the browser can, and after a sign-in by code it offers "Use this device next time". "Not now" is
+remembered on that device, so the offer doesn't come back there. A passkey is bound to the sign-in's own host
+(`baseURL`), the page that asks for it, and is named after `branding.name`. It adds its table, so adding it is a
+**migration**. The words are the `signIn.passkey.*` and `passkey.offer.*` messages.
 
 **`two-factor`** asks for a code from the person's authenticator app (or a backup code) after their password.
 

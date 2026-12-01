@@ -31,6 +31,15 @@ const EXPORTS: Readonly<Record<string, string>> = {
   'two-factor': 'twoFactor',
 }
 
+/** The package a plugin is imported from, where it isn't Better Auth's own plugins. */
+const PACKAGES: Readonly<Record<string, string>> = {
+  passkey: '@better-auth/passkey',
+}
+
+function packageOf(kind: string): string {
+  return PACKAGES[kind] ?? 'better-auth/plugins'
+}
+
 function exportOf(kind: string): string {
   return EXPORTS[kind] ?? kind
 }
@@ -114,12 +123,10 @@ export function ejectAuth(
         return { kind: value.kind, options: value.options }
       }),
   ]
-  if (plugins.length > 0) {
-    imports.add(
-      `import { ${
-        [...new Set(plugins.map((p) => exportOf(p.kind)))].sort().join(', ')
-      } } from 'better-auth/plugins'`,
-    )
+  for (const from of [...new Set(plugins.map((p) => packageOf(p.kind)))].sort()) {
+    const names = plugins.filter((p) => packageOf(p.kind) === from)
+      .map((p) => exportOf(p.kind))
+    imports.add(`import { ${[...new Set(names)].sort().join(', ')} } from '${from}'`)
   }
 
   let databaseCode: string
@@ -205,6 +212,12 @@ export function ejectAuth(
   }
   if (cookies) {
     lines.push(`advanced: { crossSubDomainCookies: ${placeable(cookies)} },`)
+  }
+  if (auth.sessionPolicy?.rememberedExpiresInSeconds !== undefined) {
+    // Plain Better Auth asks nobody to be remembered: every session is the short one.
+    lines.push(
+      `// khatm kept a person who asked signed in for ${auth.sessionPolicy.rememberedExpiresInSeconds}s; plain Better Auth keeps everyone for expiresIn`,
+    )
   }
   if (auth.sessionPolicy !== undefined) {
     const { expiresInSeconds, freshAgeSeconds } = auth.sessionPolicy

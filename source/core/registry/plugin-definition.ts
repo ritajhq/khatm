@@ -26,4 +26,6 @@ export interface PluginDefinition {
   }[]
   /** Set when it only works where the instance's own apps own the pages: the reason the hosted pages can't serve it. */
   readonly headlessBecause?: string
+  /** Set when a person can't sign in with it until they have signed in some other way: why it needs another way in. */
+  readonly needsAnotherWayInBecause?: string
 }

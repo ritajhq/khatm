@@ -5,6 +5,7 @@ import {
   usernameClient,
 } from 'better-auth/client/plugins'
 import { oauthProviderClient } from '@better-auth/oauth-provider/client'
+import { passkeyClient } from '@better-auth/passkey/client'
 
 /**
  * The auth API and these pages are served from the same origin. The OAuth
@@ -19,6 +20,7 @@ export const authClient = createAuthClient({
     emailOTPClient(),
     magicLinkClient(),
     oauthProviderClient(),
+    passkeyClient(),
   ],
 })
 
@@ -36,4 +38,9 @@ export function continueAfterSignIn(data: unknown, returnTo: string): void {
 /** What a sign-in carries when the person asked to be kept signed in on this device; the server keeps the others short. */
 export function rememberHeaders(remember: boolean): Record<string, string> {
   return remember ? { 'x-khatm-remember': 'true' } : {}
+}
+
+/** Whether this browser can use a passkey at all. */
+export function canUsePasskeys(): boolean {
+  return typeof globalThis.PublicKeyCredential === 'function'
 }

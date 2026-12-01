@@ -10,6 +10,7 @@ import {
   username,
 } from 'better-auth/plugins'
 import { oauthProvider } from '@better-auth/oauth-provider'
+import { passkey } from '@better-auth/passkey'
 import { ClientSecretHash } from './client-secret.ts'
 import type { MailSlot } from './mail-slot.ts'
 import { SignInCodes } from './sign-in-codes.ts'
@@ -101,6 +102,9 @@ const FACTORIES: Readonly<Record<string, Factory>> = {
       allowPasswordless: false,
       skipVerificationOnEnable: false,
     }),
+  // Bound to the sign-in's own host, which Better Auth takes from baseURL: the hosted pages there are what ask for it.
+  passkey: (_options, context) =>
+    passkey({ rpName: context.service ?? 'khatm' }) as unknown as BetterAuthPlugin,
   admin: (options) => admin(options),
   jwt: (options) => jwt(options),
   'oauth-provider': (options) =>

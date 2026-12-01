@@ -10,6 +10,7 @@ const config: PageConfig = {
   username: false,
   emailOtp: false,
   magicLink: false,
+  passkey: false,
   socialProviders: [],
   returnOrigins: ['https://app.example.com'],
   landing: 'https://app.example.com',
