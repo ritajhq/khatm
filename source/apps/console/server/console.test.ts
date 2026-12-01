@@ -20,6 +20,7 @@ import { createConsoleHandler } from './server.ts'
 const CHROMIUM = Deno.env.get('CHROMIUM') ?? '/opt/pw-browsers/chromium'
 const here = (path: string) => new URL(path, import.meta.url).pathname
 const WORKER = here('../../worker/main.ts')
+const WORKER_CONFIG = here('../../../../.ensemble/ecosystems/deno/deno.json')
 const available = [
   CHROMIUM,
   here('../../../artifacts/console/web/index.html'),
@@ -96,6 +97,7 @@ Deno.test({
       store: `${dir}/orchestrator.db`,
       artifactsDirectory: `${dir}/artifacts`,
       workerEntry: WORKER,
+      workerConfig: WORKER_CONFIG,
       workerEnv: values,
       secrets: { env: (name) => values[name], readFile: Deno.readTextFileSync },
       deployment: { health: { timeoutMs: 20_000, intervalMs: 100 } },
